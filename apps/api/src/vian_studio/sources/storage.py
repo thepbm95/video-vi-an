@@ -19,6 +19,7 @@ from vian_studio.domain.errors import UnsafePathError
 
 VIDEO_EXTENSIONS = frozenset({"mp4", "mov", "m4v", "mkv", "webm"})
 SOURCE_STEM = "source"
+INBOX_VIDEO = "inbox/video"  # uploaded videos wait here (data-root-relative) until imported
 # TikTok video ids are numeric; digits only also rules out Windows reserved names (CON, NUL).
 _VIDEO_ID = re.compile(r"[0-9]{1,32}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")

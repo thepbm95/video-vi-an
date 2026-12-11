@@ -74,6 +74,24 @@ describe("SourceDetailView & Trình phát có marker cảnh", () => {
     expect(screen.getByText(/thời gian: 00:12/i)).toBeInTheDocument();
   });
 
+  it("trình phát và ảnh khung hình giữ tỉ lệ 9:16 của clip dọc, không dùng 16:9", async () => {
+    vi.mocked(api.getSourceDetail).mockResolvedValue(mockDetail);
+
+    render(<SourceDetailView sourceId="src-101" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("video-player")).toBeInTheDocument();
+    });
+
+    const playerBox = screen.getByTestId("video-player").parentElement as HTMLElement;
+    expect(playerBox).toHaveClass("aspect-[9/16]");
+    expect(playerBox).not.toHaveClass("aspect-video");
+
+    const keyframeBox = screen.getByAltText("Keyframe cảnh 1").parentElement as HTMLElement;
+    expect(keyframeBox).toHaveClass("aspect-[9/16]");
+    expect(keyframeBox).not.toHaveClass("aspect-video");
+  });
+
   it("trang chi tiết clip không có chữ kỹ thuật", async () => {
     vi.mocked(api.getSourceDetail).mockResolvedValue(mockDetail);
     const { container } = render(<SourceDetailView sourceId="src-101" />);

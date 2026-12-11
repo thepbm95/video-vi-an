@@ -17,6 +17,8 @@ Design rules:
 import json
 import logging
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -24,13 +26,21 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from vian_studio.config import Settings, resolve_under_data_root
-from vian_studio.domain.enums import JobKind, SourcePlatform, SourceQuality, SourceStatus
+from vian_studio.domain.enums import (
+    JobKind,
+    SourceOrigin,
+    SourcePlatform,
+    SourceQuality,
+    SourceStatus,
+)
 from vian_studio.domain.errors import VianError
 from vian_studio.jobs.service import JobService
+from vian_studio.media.ffmpeg import resolve_tools, strip_audio
 from vian_studio.models import SourceVideo
 from vian_studio.repositories import SourceVideoRepository
 from vian_studio.sources.schemas import DiscoveredVideo, DownloadResult, ManualImport, SyncSummary
 from vian_studio.sources.storage import (
+    INBOX_VIDEO,
     VIDEO_EXTENSIONS,
     find_source_file,
     is_safe_video_id,
@@ -265,39 +275,91 @@ class SourceImportService:
         if size == 0:
             raise SourceImportError(f"empty file: {relative}")
 
-        digest = sha256_file(resolved)
-        with self._factory() as session:
-            existing = SourceVideoRepository(session).get_by_hash(digest)
-            if existing is not None:
-                return self._finish_existing(session, existing)
+        origin = metadata.origin.value if metadata.origin is not None else None
+        with self._audio_free(resolved, extension, origin) as readable:
+            digest = sha256_file(readable)
+            with self._factory() as session:
+                existing = SourceVideoRepository(session).get_by_hash(digest)
+                if existing is not None:
+                    row = self._same_kind(existing, origin)
+                    self._note_again(row, origin, metadata.origin_ref)
+                    return self._finish_existing(session, row)
 
-        stored = store_original(self._settings, resolved, digest, extension)
-        with self._factory() as session:
-            repo = SourceVideoRepository(session)
-            try:
-                with session.begin_nested():
-                    row = repo.add(
-                        SourceVideo(
-                            platform=SourcePlatform.MANUAL,
-                            caption=metadata.caption,
-                            published_at=metadata.published_at,
-                            duration_ms=metadata.duration_ms,
-                            file_path=relative_to_root(stored, self._settings),
-                            hash=digest,
-                            source_quality=SourceQuality.ORIGINAL,
-                            import_status=SourceStatus.DOWNLOADED,
-                            extracted_meta={
-                                "original_filename": resolved.name,
-                                "size_bytes": size,
-                            },
+            stored = store_original(self._settings, readable, digest, extension)
+            meta: dict[str, Any] = {"original_filename": resolved.name, "size_bytes": size}
+            if origin is not None:
+                meta["audio_removed"] = True
+                if metadata.origin_ref:
+                    meta[origin] = dict(metadata.origin_ref)
+                if metadata.animated_lines is not None:
+                    meta["animated_lines"] = list(metadata.animated_lines)
+            with self._factory() as session:
+                repo = SourceVideoRepository(session)
+                try:
+                    with session.begin_nested():
+                        row = repo.add(
+                            SourceVideo(
+                                platform=SourcePlatform.MANUAL,
+                                caption=metadata.caption,
+                                published_at=metadata.published_at,
+                                duration_ms=metadata.duration_ms,
+                                file_path=relative_to_root(stored, self._settings),
+                                hash=digest,
+                                source_quality=SourceQuality.ORIGINAL,
+                                import_status=SourceStatus.DOWNLOADED,
+                                origin=origin,
+                                extracted_meta=meta,
+                            )
                         )
-                    )
-            except IntegrityError:
-                winner = repo.get_by_hash(digest)
-                if winner is None:
-                    raise
-                return self._finish_existing(session, winner)
-            return self._finish_existing(session, row)
+                except IntegrityError:
+                    winner = repo.get_by_hash(digest)
+                    if winner is None:
+                        raise
+                    row = self._same_kind(winner, origin)
+                    self._note_again(row, origin, metadata.origin_ref)
+                    return self._finish_existing(session, row)
+                return self._finish_existing(session, row)
+
+    @contextmanager
+    def _audio_free(self, path: Path, extension: str, origin: str | None) -> Iterator[Path]:
+        """The file to hash and store: `path` itself for real footage; for a clip an AI made, a
+        copy of its picture with the sound cut (removed again when done). Hashing the copy keeps
+        the stored bytes and their hash in agreement."""
+        if origin is None:
+            yield path
+            return
+        directory = resolve_under_data_root(INBOX_VIDEO, settings=self._settings)
+        clean = directory / f".strip-{uuid.uuid4().hex}.{extension}"
+        try:
+            strip_audio(resolve_tools(self._settings), path, clean)
+            yield clean
+        finally:
+            clean.unlink(missing_ok=True)
+
+    @staticmethod
+    def _same_kind(row: SourceVideo, origin: str | None) -> SourceVideo:
+        """The same bytes may come in again, but real footage is never relabelled as AI work (or
+        the other way round): that would change what the clip may be trusted for."""
+        if row.origin != origin:
+            raise SourceImportError("Tệp này đã có trong kho với nhãn khác: không nhập lại.")
+        return row
+
+    @staticmethod
+    def _note_again(row: SourceVideo, origin: str | None, ref: dict[str, Any] | None) -> None:
+        """An animated clip drawn again (same bytes) for another idea or shot is still ONE clip:
+        the new request is remembered next to the first (`extracted_meta["animated_for"]`) so
+        the shot it names gets the clip too (`planning/animated_attach.py`)."""
+        if origin != SourceOrigin.ANIMATED.value or not ref:
+            return
+        meta = dict(row.extracted_meta or {})
+        later = meta.get("animated_for")
+        known = [meta.get(origin), *(later if isinstance(later, list) else [])]
+        if dict(ref) in known:
+            return
+        row.extracted_meta = {
+            **meta,
+            "animated_for": [*(later if isinstance(later, list) else []), dict(ref)],
+        }
 
     def _finish_existing(self, session: Session, row: SourceVideo) -> SourceVideo:
         session.commit()

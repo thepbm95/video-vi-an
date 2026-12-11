@@ -3,9 +3,10 @@
 import React, { useCallback, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { getJobDetail, getJobs, getTimelineDetail, type JobOut } from "@/lib/api";
-import { isClaudeWaiting } from "@/lib/jobs";
+import { isAiWaiting } from "@/lib/jobs";
 import { usePoll } from "@/lib/usePoll";
-import { friendlyJobError, RENDER_STAGE_COUNT, renderProgress } from "@/lib/labels";
+import { RENDER_STAGE_COUNT, renderProgress } from "@/lib/labels";
+import { aiFailureMessage, useAiProvider } from "@/lib/aiProvider";
 import { renderJobFailed, renderSettled, type RenderSnapshot } from "./renderWatch";
 import ReviewResult from "./ReviewResult";
 import Notice from "./Notice";
@@ -31,12 +32,13 @@ export default function StepRender({ timelineId, renderJobId, onBackToScript, on
     const job = renderJobId ? await getJobDetail(renderJobId) : null;
     if (timeline.render_status !== "editorial_qc") return { timeline, job };
     const queued = await getJobs({ kind: "editorial_qc", status: "queued", limit: 20 });
-    return { timeline, job, claudeWaits: (queued?.items ?? []).filter(isClaudeWaiting) };
+    return { timeline, job, aiWaits: (queued?.items ?? []).filter(isAiWaiting) };
   }, [timelineId, renderJobId]);
 
   const poll = usePoll<RenderSnapshot>(`${timelineId}:${renderJobId ?? ""}`, fetchSnapshot, renderSettled, RENDER_POLL_MS);
   // usePoll shows the previous key's data for one render after a key change: only trust this video's own.
   const snap = poll.data && poll.data.timeline.id === timelineId ? poll.data : null;
+  const provider = useAiProvider(Boolean(snap?.job?.error_code));
 
   const heading = (
     <div className="flex items-center justify-between gap-3">
@@ -123,7 +125,7 @@ export default function StepRender({ timelineId, renderJobId, onBackToScript, on
             {poll.error ? "Tạm ngừng cập nhật vì mất kết nối; chặng trên là lần hỏi cuối." : "Trang tự cập nhật, bạn không cần bấm gì."}
           </p>
         </div>
-        <ClaudeWaitNotice jobs={snap.claudeWaits ?? []} onRetried={poll.restart} />
+        <ClaudeWaitNotice jobs={snap.aiWaits ?? []} onRetried={poll.restart} />
       </section>
     );
   }
@@ -134,7 +136,7 @@ export default function StepRender({ timelineId, renderJobId, onBackToScript, on
         {heading}
         {dialog}
         <p className="text-sm font-bold text-red-300">Lỗi khi dựng</p>
-        <Notice message={friendlyJobError(snap.job, "Máy chưa dựng được video này.")} />
+        <Notice message={aiFailureMessage(provider, snap.job, "Máy chưa dựng được video này.")} />
         <button type="button" onClick={onBackToScript} className="w-full sm:w-auto px-4 py-2 rounded-xl bg-orange-600 text-white text-sm font-bold">
           Về bước Xem kịch bản để dựng lại
         </button>

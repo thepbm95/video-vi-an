@@ -8,6 +8,16 @@ class SourcePlatform(StrEnum):
     MANUAL = "manual"
 
 
+class SourceOrigin(StrEnum):
+    """What made a source clip when it is NOT real footage of the restaurant (phase B, W2).
+
+    `source_videos.origin` is NULL for real footage; one of these for a clip an AI or an
+    animation made. Such a clip may fill a missing shot but is never evidence of a dish."""
+
+    FLOW = "flow"
+    ANIMATED = "animated"
+
+
 class SourceQuality(StrEnum):
     """Spec §15.2: original files win; platform copies only above threshold."""
 

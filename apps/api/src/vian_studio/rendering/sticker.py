@@ -54,29 +54,30 @@ def pop_scale(seconds: float, life_s: float) -> float:
     return pop * (1 - (1 - STICKER_OUT_SCALE) * out)
 
 
-def tilt_at(seconds: float, tilt: int) -> float:
+def tilt_at(seconds: float, tilt: float) -> float:
     """The picture's angle (degrees) `seconds` after it appears: `tilt` + STICKER_TILT_FROM, easing
     to `tilt` over STICKER_POP_MS."""
     p = min(max(seconds / (STICKER_POP_MS / 1000), 0.0), 1.0)
     return tilt + STICKER_TILT_FROM * (1 - p) ** 3
 
 
-def sticker_extent() -> int:
+def sticker_extent(tilt: float = STICKER_TILT, size: float = 1.0) -> int:
     """The side of the square (px) the picture never leaves while it moves: its rotated bounds
-    times its scale, at the worst moment (the pop overshoot, at the larger tilt)."""
+    times its scale, at the worst moment (the pop overshoot, at the larger tilt). `tilt` and
+    `size` (times STICKER_SIZE) are those of a placed sticker."""
     worst = 0.0
     for step in range(0, STICKER_POP_MS + 1):
         seconds = step / 1000
-        radians = math.radians(tilt_at(seconds, STICKER_TILT))
+        radians = math.radians(tilt_at(seconds, tilt))
         bounds = abs(math.cos(radians)) + abs(math.sin(radians))
-        worst = max(worst, STICKER_SIZE * pop_scale(seconds, 99.0) * bounds)
+        worst = max(worst, STICKER_SIZE * size * pop_scale(seconds, 99.0) * bounds)
     return math.ceil(worst)
 
 
-def rotated_canvas() -> int:
+def rotated_canvas(degrees: float = STICKER_TILT + STICKER_TILT_FROM) -> int:
     """The side (even, at the source's size) of the transparent canvas the PNG is rotated in: the
-    rotated square at the largest angle fits."""
-    radians = math.radians(STICKER_TILT + STICKER_TILT_FROM)
+    rotated square at the largest angle (`degrees`) fits."""
+    radians = math.radians(degrees)
     side = STICKER_SOURCE_PX * (math.cos(radians) + math.sin(radians))
     return math.ceil(side / 2) * 2
 

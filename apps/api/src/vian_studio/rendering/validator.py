@@ -14,7 +14,11 @@ draft against the CURRENT state, each finding carrying a stable code:
   unless a person approved exactly that claim: `planning/claim_review.py`),
   `unverified_claim`, `undeclared_dish`;
 - `music_not_approved`, `music_unavailable` (music only by the id of an active, licensed asset);
-- `text_safe_zone`; warning `panel_label_dropped` (a panel label
+- `text_safe_zone` (with `render_text_looks`, a look the renderer draws is judged by its
+  picture's box: `look_layout.text_box`); with it, error `look_label_unverified` (a label look
+  16b/16c over a clip with no verified dish: `look_layout.unverified_labels`) and warning
+  `look_cost_capped` (a look over the per-video cap of costly looks is drawn with a fade:
+  `look_motion.capped_overlays`); warning `panel_label_dropped` (a panel label
   with no place clear of the clip's on-screen text is left out of the picture: the renderer's
   own `filtergraph.place_panel_labels` decides, so both name the same labels. The validator does
   not probe the sources, so it judges with the PLANNED transition overlaps; the renderer may
@@ -24,6 +28,8 @@ draft against the CURRENT state, each finding carrying a stable code:
   `filtergraph.place_pips` decides, judged the same way);
   warning `polaroid_over_text` (no layout of a `polaroid` clip's cards keeps them clear of the
   on-screen text: `filtergraph.place_polaroids`, judged the same way);
+- warnings `annotation_not_drawn` (a ring or arrow while `render_text_looks` is off) and
+  `annotation_skipped` (one the renderer leaves out: `annotations.place_annotations`);
 - `voiceover_limit` (at most 2 lines, 8 s, 30% of the video, inside the timeline);
 - panel scenes get every scene check (path `tracks.video[i].panels[k]`); a dish in a panel label
   needs a claim citing that panel (`undeclared_dish`); warning `end_card_skipped` when the end
@@ -54,6 +60,7 @@ from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
 from vian_studio.intelligence.corrections import removed_by_scene
 from vian_studio.intelligence.dish_labels import owner_dishes_by_ref
 from vian_studio.intelligence.eligibility import EXCLUDED_SOURCE_STATUSES
+from vian_studio.intelligence.regions import needs_lid_time
 from vian_studio.models import MusicAsset, Scene, SourceVideo, Timeline
 from vian_studio.planning.claim_recheck import current_approved_indices
 from vian_studio.planning.claims import (
@@ -63,6 +70,7 @@ from vian_studio.planning.claims import (
     menu_terms,
     scene_clip_text,
 )
+from vian_studio.planning.effects import STEAM_NEEDS_LID_TIME
 from vian_studio.planning.formats import format_of
 from vian_studio.planning.schemas import (
     MAX_VOICEOVER_LINES,
@@ -72,22 +80,31 @@ from vian_studio.planning.schemas import (
     PlanningContext,
     SceneBounds,
     TimelineDraft,
+    animated_scene_min_ms,
     label_problems,
     timeline_warnings,
     voiceover_lines,
 )
+from vian_studio.rendering.annotations import place_annotations
 from vian_studio.rendering.audio_policy import music_asset_id
 from vian_studio.rendering.filtergraph import (
     place_panel_labels,
     place_pips,
     place_polaroids,
 )
+from vian_studio.rendering.look_layout import DEFAULT_FONT_PACK, text_box, unverified_labels
+from vian_studio.rendering.look_motion import capped_overlays, expensive_limit
 from vian_studio.rendering.music import is_usable
 from vian_studio.rendering.subtitles import (
     ApproxMeasure,
     PillowMeasure,
     TextLayouter,
     find_font,
+)
+from vian_studio.rendering.text_collide import (
+    OVERLAP_WARNING,
+    meeting_pairs,
+    separate_texts,
 )
 from vian_studio.repositories import (
     BrandSnapshotRepository,
@@ -198,7 +215,10 @@ class TimelineValidator:
         self.resolver = resolver
         if layouter is None:
             font = find_font(settings)
-            layouter = TextLayouter(PillowMeasure(font) if font is not None else ApproxMeasure())
+            layouter = TextLayouter(
+                PillowMeasure(font) if font is not None else ApproxMeasure(),
+                balance=settings.render_text_looks,
+            )
         self.layouter = layouter
 
     def validate(
@@ -227,6 +247,7 @@ class TimelineValidator:
         self._music(found, music_id, music, music_known)
         self._text(found, draft)
         self._panel_labels(found, draft)
+        self._annotations(found, draft)
         self._voiceover(found, draft, total)
         self._end_card(found, draft, restaurant)
         self._warnings(found, draft, rows, video_format)
@@ -463,28 +484,98 @@ class TimelineValidator:
             )
 
     def _text(self, found: _Collector, draft: TimelineDraft) -> None:
+        # with text looks on, a look the renderer draws is judged by its picture's box
+        looks = self.settings.render_text_looks
+        pack = draft.timeline.font_pack
         for index, overlay in enumerate(draft.timeline.tracks.text):
             path = f"tracks.text[{index}]"
-            layout = self.layouter.layout(overlay.text, overlay.style, overlay.position)
+            layout = text_box(overlay, pack, looks, self.layouter)
             if not layout.fits:
                 found.error(
                     "text_safe_zone",
                     f"overlay {index} does not fit the safe zone: {'; '.join(layout.problems)}",
                     path,
                 )
+        self._overlapping_texts(found, draft, looks)
+        if not looks:
+            return
+        # a label look ("Món mới", "Đặc biệt") says something about a dish: the clip needs one
+        for index in unverified_labels(draft.timeline):
+            found.error(
+                "look_label_unverified",
+                f"overlay {index} is a label look ({draft.timeline.tracks.text[index].look}) "
+                "but no dish is verified for the clip under it",
+                f"tracks.text[{index}]",
+            )
+        texts = draft.timeline.tracks.text
+        limit = self.settings.render_expensive_looks
+        keeps = expensive_limit(texts, limit)
+        for index in sorted(capped_overlays(texts, pack or DEFAULT_FONT_PACK, limit)):
+            found.warn(
+                "look_cost_capped",
+                f"overlay {index} (look {texts[index].look}) is drawn with a fade: a video keeps "
+                f"at most {keeps} of the looks that cost render time",
+                f"tracks.text[{index}]",
+            )
+
+    def _overlapping_texts(self, found: _Collector, draft: TimelineDraft, looks: bool) -> None:
+        """Warning `text_overlap` for two texts shown together whose boxes meet. With the looks on
+        the renderer first moves the text it may move (`text_collide.separate_texts`; the validator
+        knows no burned-in text and no dish, so it judges with the texts alone) and only the pairs
+        it cannot part are warned; with them off nothing is moved, so every pair is."""
+        timeline = draft.timeline
+        if len(timeline.tracks.text) < 2:
+            return
+        pack = timeline.font_pack or DEFAULT_FONT_PACK
+        pairs = (
+            separate_texts(timeline, pack, True, self.layouter).left
+            if looks
+            else meeting_pairs(timeline, pack, False, self.layouter)
+        )
+        for first, second in pairs:
+            found.warn(
+                "text_overlap",
+                f"{OVERLAP_WARNING}: chữ số {first + 1} và chữ số {second + 1} hiện cùng lúc và "
+                "đè lên nhau, không còn chỗ trống để dời",
+                f"tracks.text[{second}]",
+            )
+
+    def _annotations(self, found: _Collector, draft: TimelineDraft) -> None:
+        """Rings and arrows (T11g): drawn only with `render_text_looks`; one the renderer leaves out
+        (the text of its arrow is not a box, its strokes leave the safe zone, too brief) is a
+        warning, as in the renderer (`annotations.place_annotations` decides for both)."""
+        timeline = draft.timeline
+        if not any(clip.annotations for clip in timeline.tracks.video):
+            return
+        if not self.settings.render_text_looks:
+            found.warn(
+                "annotation_not_drawn",
+                "rings and arrows are drawn only with the hand-made text turned on",
+            )
+            return
+        _, left_out = place_annotations(
+            timeline, self.layouter, timeline.font_pack or DEFAULT_FONT_PACK
+        )
+        for problem in left_out:
+            found.warn(
+                problem.code,
+                f"annotation {problem.index} of clip {problem.clip} is left out: {problem.message}",
+                problem.path,
+            )
 
     def _panel_labels(self, found: _Collector, draft: TimelineDraft) -> None:
         # planned overlaps: the widest window a clip can stay on screen (see the module doc)
-        labels = place_panel_labels(draft.timeline, self.layouter, self.settings.render_dissolve_ms)
+        # with text looks on, a look is judged by its picture's box, as the renderer does
+        looks = self.settings.render_text_looks
+        dissolve = self.settings.render_dissolve_ms
+        labels = place_panel_labels(draft.timeline, self.layouter, dissolve, looks=looks)
         for label in labels:
             if label.layout is None:
                 found.warn("panel_label_dropped", label.warning, label.path)
-        for pip in place_pips(draft.timeline, self.layouter, self.settings.render_dissolve_ms):
+        for pip in place_pips(draft.timeline, self.layouter, dissolve, looks=looks):
             if pip.over_text:
                 found.warn("pip_over_text", pip.warning, f"tracks.video[{pip.clip}]")
-        for polaroid in place_polaroids(
-            draft.timeline, self.layouter, self.settings.render_dissolve_ms
-        ):
+        for polaroid in place_polaroids(draft.timeline, self.layouter, dissolve, looks=looks):
             if polaroid.over_text:
                 found.warn("polaroid_over_text", polaroid.warning, f"tracks.video[{polaroid.clip}]")
 
@@ -560,7 +651,17 @@ class TimelineValidator:
             pillar=timeline.pillar,
             scenes={
                 scene_id: SceneBounds(
-                    row.scene.start_ms, row.scene.end_ms, str(row.scene.source_video_id)
+                    row.scene.start_ms,
+                    row.scene.end_ms,
+                    str(row.scene.source_video_id),
+                    animated_scene_min_ms(
+                        row.source.origin,
+                        row.scene.start_ms,
+                        row.scene.end_ms,
+                        source_duration_ms=row.source.duration_ms,
+                        extracted_meta=row.source.extracted_meta,
+                        ocr_text=scene_clip_text(None, row.scene.ocr) or None,
+                    ),
                 )
                 for scene_id, row in rows.items()
             },
@@ -568,3 +669,17 @@ class TimelineValidator:
         )
         for message in timeline_warnings(timeline, context):
             found.warn("guideline", message)
+        for index, clip in enumerate(timeline.tracks.video):
+            row = rows.get(clip.scene_id)
+            if (
+                clip.steam
+                and clip.steam_open_ms is None
+                and row is not None
+                and needs_lid_time(row.scene.regions)
+            ):  # the render leaves this steam out (rendering/filtergraph.py): say so, no error
+                found.warn(
+                    STEAM_NEEDS_LID_TIME,
+                    f"Hơi nóng ở cảnh {index + 1} sẽ không hiện: cảnh có nồi mà chưa biết lúc "
+                    "mở vung.",
+                    f"tracks.video[{index}]",
+                )

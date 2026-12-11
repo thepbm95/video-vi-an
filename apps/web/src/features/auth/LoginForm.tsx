@@ -99,9 +99,9 @@ export default function LoginForm({ sessionInfo, onLoginSuccess }: LoginFormProp
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Ví dụ: Bếp trưởng A, Nhân viên B"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500 transition-colors disabled:opacity-50"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500 transition-colors disabled:opacity-[0.48]"
             />
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-400">
               Tên sẽ được lưu vào nhật ký kiểm duyệt và phê duyệt video.
             </p>
           </div>
@@ -109,7 +109,7 @@ export default function LoginForm({ sessionInfo, onLoginSuccess }: LoginFormProp
           <button
             type="submit"
             disabled={submitting || !displayName.trim()}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-medium text-sm shadow-lg shadow-orange-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-medium text-sm shadow-lg shadow-orange-600/20 disabled:opacity-[0.48] disabled:cursor-not-allowed transition-all"
           >
             {submitting ? (
               <>

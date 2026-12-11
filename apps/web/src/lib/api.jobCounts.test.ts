@@ -34,6 +34,21 @@ describe("getJobCountsByKind: một lời gọi cho nhiều loại tác vụ", (
     expect(counts.source_import).toEqual({ ...zero, queued: 1, total: 1 });
   });
 
+  it("số clip lỗi (failed_clips) đi kèm loại nguồn nhập, các loại khác không có", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () =>
+        ok({
+          source_import: { ...zero, failed: 5, failed_clips: 2 },
+          source_analyze: { ...zero, failed: 1 },
+        })
+      )
+    );
+    const counts = await getJobCountsByKind(["source_import", "source_analyze"]);
+    expect(counts.source_import).toEqual({ ...zero, failed: 5, total: 5, failedClips: 2 });
+    expect(counts.source_analyze.failedClips).toBeUndefined();
+  });
+
   it("lỗi máy chủ thì báo lỗi, không trả số giả", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response("{}", { status: 500 })));
     await expect(getJobCountsByKind(["source_import"])).rejects.toBeDefined();

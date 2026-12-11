@@ -1,4 +1,5 @@
 import type { RenderStatus } from "@/lib/api";
+import { editorHref } from "@/features/editor/editorViews";
 import { videoStatus } from "@/lib/labels";
 
 export type VideoTab = "y-tuong" | "kich-ban" | "dang-dung" | "cho-duyet" | "can-sua" | "da-xong" | "kho";
@@ -40,4 +41,16 @@ export function videoTab(status: RenderStatus | null | undefined): Exclude<Video
     default:
       return "kich-ban";
   }
+}
+
+/**
+ * Chỗ nút "Mở" của một dòng ở tab đó dẫn tới. Với cờ `editorV3` (task U13): "Cần sửa" mở thẳng màn Biên tập, tab "AI báo" (hết
+ * ngõ cụt); đang dựng, chờ duyệt, đã xong mở tab "Dựng & duyệt" (tiến độ, duyệt, tải về); kịch bản chưa dựng và kho mở màn Biên tập.
+ * Cờ tắt: đường dẫn cũ `/?timeline=`.
+ */
+export function videoOpenHref(tab: VideoTab, timelineId: string, editorV3: boolean): string {
+  if (!editorV3) return `/?timeline=${encodeURIComponent(timelineId)}`;
+  if (tab === "can-sua") return editorHref(timelineId, "ai-bao");
+  if (tab === "dang-dung" || tab === "cho-duyet" || tab === "da-xong") return editorHref(timelineId, "dung");
+  return editorHref(timelineId);
 }

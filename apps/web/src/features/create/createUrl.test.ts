@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHref, createQueryParams, parseCreateQuery, reachableSteps, resolveStep } from "./createUrl";
+import { createHref, createQueryParams, editorTimelineOf, parseCreateQuery, scriptJobHref, reachableSteps, resolveStep } from "./createUrl";
 
 const q = (search: string) => parseCreateQuery(new URLSearchParams(search));
 
@@ -55,5 +55,26 @@ describe("createUrl: bước nằm trên đường dẫn, tải lại vẫn đú
     expect(createHref({ timeline: "tl-1", step: "script" })).toBe("/?step=script&timeline=tl-1");
     expect(createHref({ step: "ideas", job: "job 9", concept: "c-1" })).toBe("/?step=ideas&job=job+9&concept=c-1");
     expect(createHref({})).toBe("/");
+  });
+});
+
+describe("editorTimelineOf: ③ và ④ nhường cho màn Biên tập (U13)", () => {
+  it("link vào video không nêu bước: với cờ bật mở màn Biên tập, cờ tắt ở lại màn cũ", () => {
+    expect(editorTimelineOf(q("?timeline=tl-1"), true)).toBe("tl-1");
+    expect(editorTimelineOf(q("?timeline=tl-1"), false)).toBeNull();
+  });
+
+  it("link có bước rõ ràng (đi lại giữa các bước màn cũ) hoặc không có video thì không chuyển", () => {
+    expect(editorTimelineOf(q("?timeline=tl-1&step=script"), true)).toBeNull();
+    expect(editorTimelineOf(q("?timeline=tl-1&step=render"), true)).toBeNull();
+    expect(editorTimelineOf(q("?step=ideas&job=j1"), true)).toBeNull();
+    expect(editorTimelineOf(q(""), true)).toBeNull();
+  });
+});
+
+describe("scriptJobHref: xem việc viết kịch bản", () => {
+  it("màn v3 đọc job + mode=write; màn cũ giữ bước ②", () => {
+    expect(scriptJobHref("c-1", "job-9", true)).toBe("/?job=job-9&mode=write&concept=c-1");
+    expect(scriptJobHref("c-1", "job-9", false)).toBe("/?step=ideas&job=job-9&concept=c-1");
   });
 });

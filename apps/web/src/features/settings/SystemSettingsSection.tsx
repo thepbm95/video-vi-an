@@ -12,7 +12,9 @@ interface Props {
 // The only keys the running system reads from the settings table (apps/api app_settings.EDITABLE).
 const EDITABLE_KEYS = ["tiktok_channel_url"] as const;
 const AUDIO_KEYS = ["render_source_audio", "render_allow_silent"] as const;
-const HIDDEN_READONLY_KEYS = new Set<string>([...EDITABLE_KEYS, ...AUDIO_KEYS]);
+// The AI source is chosen in its own block (AiProviderSection), so its keys are not listed again here.
+const AI_KEYS = ["ai_provider", "ai_provider_label", "ai_provider_experimental"] as const;
+const HIDDEN_READONLY_KEYS = new Set<string>([...EDITABLE_KEYS, ...AUDIO_KEYS, ...AI_KEYS]);
 
 function formatValue(value: unknown): string {
   if (Array.isArray(value)) return value.length ? value.join(", ") : "(trống)";
@@ -123,7 +125,7 @@ export default function SystemSettingsSection({ settings, onSaved }: Props) {
           <button
             type="submit"
             disabled={busy}
-            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-bold"
+            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white text-xs font-bold"
           >
             Lưu cài đặt
           </button>
@@ -166,8 +168,8 @@ export default function SystemSettingsSection({ settings, onSaved }: Props) {
               >
                 <span className="font-mono text-slate-400 block">{key}</span>
                 <span className="text-slate-200 break-all block">{formatValue(value)}</span>
-                <span className="text-[11px] text-slate-500 block">
-                  chỉ đọc: đặt trong file .env, không sửa tại đây
+                <span className="text-xs text-slate-500 block">
+                  chỉ đọc: đặt trong tệp cấu hình của máy, không sửa tại đây
                 </span>
               </div>
             ))}

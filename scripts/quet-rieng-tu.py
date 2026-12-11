@@ -90,7 +90,7 @@ def machine_names(extra):
 
 
 def fold(text):
-    """Bo dau + thuong hoa: "DUY NẾN" va "duy nen" thanh cung mot chuoi."""
+    """Bo dau + thuong hoa: "NGUYỄN VĂN A" va "nguyen van a" thanh cung mot chuoi."""
     text = unicodedata.normalize("NFD", text.replace(chr(273), "d").replace(chr(272), "D"))
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
 
@@ -98,7 +98,7 @@ def fold(text):
 def load_known_names(path):
     """Doc danh sach ten da biet phai che tu TEP NGOAI GOI (moi dong 1 ten, # la ghi chu).
     Mac dinh so khop khong phan biet hoa thuong va bo dau; dong bat dau bang = chi khong phan
-    biet hoa thuong, GIU dau (dung cho ten ngan de trung tu thuong, vd =mùa khac "mua" (mua hang))."""
+    biet hoa thuong, GIU dau (dung cho ten ngan de trung tu thuong, vd =mơ khac "mo" (mo rong))."""
     if not path:
         return [], []
     folded, exact = [], []
@@ -132,6 +132,8 @@ def iter_files(root):
             if d not in SKIP_DIRS and (d if here == "." else here + "/" + d) not in SKIP_PATHS
         ]
         for name in files:
+            if name == ".git":
+                continue
             path = Path(base) / name
             if path.suffix.lower() in SKIP_SUFFIXES:
                 continue
@@ -267,8 +269,12 @@ def git_authors(root):
     config = root / ".git" / "config"
     if config.is_file():
         text = config.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"(?m)^\s*(?:url|email|name)\s*=", text):
+        for match in re.finditer(r"(?m)^\s*(url|email|name)\s*=\s*(.+?)\s*$", text):
+            key, val = match.group(1), match.group(2)
+            if (key == "name" and val == NEUTRAL_AUTHOR[0]) or (key == "email" and val == NEUTRAL_AUTHOR[1]):
+                continue
             bad.append({"loai": "cau hinh git", "tep": ".git/config", "dong": 0, "noi_dung": "co url/email/name trong .git/config"})
+            break
     return bad
 
 

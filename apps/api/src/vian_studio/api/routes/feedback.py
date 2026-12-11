@@ -8,7 +8,7 @@ import logging
 import shutil
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
@@ -22,7 +22,7 @@ from vian_studio.api.lineage import claimed_dishes, scene_dishes, timeline_clips
 from vian_studio.api.media import media_url
 from vian_studio.api.routes.planning import render_job_active
 from vian_studio.api.schemas import JobOut, job_out
-from vian_studio.config import Settings, resolve_under_data_root
+from vian_studio.config import DEFAULT_PROJECT_ID, Settings, resolve_under_data_root
 from vian_studio.domain.enums import (
     ConceptStatus,
     FeedbackEffect,
@@ -33,6 +33,9 @@ from vian_studio.domain.enums import (
 )
 from vian_studio.domain.errors import UnsafePathError
 from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
+from vian_studio.feedback_events.schemas import FeedbackEventIn, FeedbackEventOut
+from vian_studio.feedback_events.schemas import FeedbackKind as EventKind
+from vian_studio.feedback_events.service import list_feedback_events, record_feedback_event
 from vian_studio.intelligence.corrections import dish_key, verified_menu
 from vian_studio.jobs.service import enqueue_in_session
 from vian_studio.models import (
@@ -47,8 +50,7 @@ from vian_studio.models import (
     Script,
     Timeline,
 )
-from vian_studio.planning.schemas import ConceptDraft
-from vian_studio.planning.service import SCOPE_KEY
+from vian_studio.planning.schemas import ConceptDraft, split_concept_data
 from vian_studio.rendering.validator import approved_menu_terms
 
 logger = logging.getLogger(__name__)
@@ -220,8 +222,7 @@ def _check_redo(session: Session, kind: FeedbackKind, concept_id: uuid.UUID | No
             "tưởng mới ở bước ①.",
         )
     concept = session.get(Concept, concept_id) if concept_id is not None else None
-    payload = dict(concept.data or {}) if concept is not None else {}
-    payload.pop(SCOPE_KEY, None)
+    payload, _ = split_concept_data(concept.data if concept is not None else None)
     try:
         ConceptDraft.model_validate(payload)
     except ValueError as exc:
@@ -464,6 +465,25 @@ def report_timeline(
             job = _queue_redo(session, timeline, concept_id, rows)
         elif body.action == "delete":
             deleted_renders = _delete_script(session, timeline)
+        # The structured copy for the project's lessons, in the same transaction.
+        record_feedback_event(
+            session,
+            FeedbackEventIn(
+                source="bao_sai",
+                kind="report_wrong",
+                concept_id=concept_id,
+                timeline_id=timeline.id,
+                reason_text=reason,
+                after={
+                    "feedback_item_id": str(item.id),
+                    "kind": body.kind.value,
+                    "action": body.action,
+                    "scenes": len(rows),
+                    **({"job_id": str(job.id)} if job is not None else {}),
+                },
+            ),
+            who,
+        )
         audit.record(
             who,
             AUDIT_ACTIONS[body.action],
@@ -504,6 +524,27 @@ def delete_timeline(
         if timeline is None:
             raise not_found("kịch bản")
         _check_delete(session, timeline)
+        script = session.get(Script, timeline.script_id)
+        renders = session.scalar(
+            select(func.count()).select_from(RenderJob).where(RenderJob.timeline_id == timeline.id)
+        )
+        # Written first, while the video still exists: the table keeps no link to it (no foreign
+        # key), so the event outlives the video it says was deleted.
+        record_feedback_event(
+            session,
+            FeedbackEventIn(
+                source="library",
+                kind="timeline_delete",
+                concept_id=script.concept_id if script is not None else None,
+                timeline_id=timeline.id,
+                before={
+                    "validation_status": timeline.validation_status.value,
+                    "renders": int(renders or 0),
+                },
+                after={"deleted": True, "via": "library"},
+            ),
+            who,
+        )
         deleted_renders = _delete_script(session, timeline)
         audit.record(
             who,
@@ -547,6 +588,29 @@ def list_feedback(
         )
 
 
+@router.get("/feedback-events", response_model=list[FeedbackEventOut])
+def get_feedback_events(
+    factory: FactoryDep,
+    timeline_id: uuid.UUID | None = None,
+    kind: Annotated[list[EventKind] | None, Query()] = None,
+    since: datetime | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> list[FeedbackEventOut]:
+    """Read-only: the structured feedback of the project, oldest first (the newest `limit` that
+    match). Filter by script (`timeline_id`), kind (repeatable) and `since`."""
+    if since is not None and since.tzinfo is None:
+        since = since.replace(tzinfo=UTC)
+    with factory() as session:
+        return list_feedback_events(
+            session,
+            DEFAULT_PROJECT_ID,
+            timeline_id=timeline_id,
+            kinds=kind,
+            since=since,
+            limit=limit,
+        )
+
+
 @router.post("/feedback/{feedback_id}/retire", response_model=FeedbackOut)
 def retire_feedback(
     feedback_id: uuid.UUID, factory: FactoryDep, audit: AuditDep, who: PrincipalDep
@@ -559,6 +623,19 @@ def retire_feedback(
             raise not_found("bài học")
         if item.active:
             item.active = False
+            record_feedback_event(
+                session,
+                FeedbackEventIn(
+                    source="bao_sai",
+                    kind="lesson_retire",
+                    concept_id=item.concept_id,
+                    timeline_id=item.timeline_id,
+                    target_ref=f"lesson:{item.id}",
+                    before={"active": True},
+                    after={"active": False},
+                ),
+                who,
+            )
             audit.record(
                 who,
                 "feedback.retire",

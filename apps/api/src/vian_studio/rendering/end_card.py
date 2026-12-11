@@ -16,7 +16,7 @@ saving.
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from vian_studio.brand.restaurant import RestaurantDetails
+from vian_studio.brand.restaurant import RestaurantDetails, short_branch_name
 from vian_studio.rendering.subtitles import REF_HEIGHT, SAFE_ZONE, TextLayout, TextLayouter
 
 # Warm dark brown: dark behind white text, yet above technical QC's blackdetect pixel threshold
@@ -68,7 +68,7 @@ def card_lines(content: EndCardContent) -> list[tuple[str, str, str]]:
     """(text, style, colour) of the lines above the map, in order."""
     lines = [(content.name, "card_name", TEXT_COLOR)]
     lines += [
-        (f"{short}: {address}", "card_body", TEXT_COLOR)
+        (f"{short_branch_name(short)}: {address}", "card_body", TEXT_COLOR)
         for short, address in content.branches[:MAX_CARD_BRANCHES]
     ]
     if content.hotline:
@@ -115,7 +115,8 @@ def content_from_info(
     return EndCardContent(
         name=info.display_name,
         branches=tuple(
-            (branch.name, branch.address) for branch in info.branches[:MAX_CARD_BRANCHES]
+            (short_branch_name(branch.name), branch.address)
+            for branch in info.branches[:MAX_CARD_BRANCHES]
         ),
         hotline=info.hotline,
         invite=info.invite or fallback,

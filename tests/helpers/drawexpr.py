@@ -35,6 +35,7 @@ def evaluate(expression: str, **variables: float) -> float:
         "trunc": math.trunc,
         "lt": lambda a, b: 1.0 if a < b else 0.0,
         "gt": lambda a, b: 1.0 if a > b else 0.0,
+        "gte": lambda a, b: 1.0 if a >= b else 0.0,
         "between": lambda v, lo, hi: 1.0 if lo <= v <= hi else 0.0,
         **variables,
     }

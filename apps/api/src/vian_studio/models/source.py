@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from vian_studio.domain.enums import (
     EmbeddingEntityType,
+    SourceOrigin,
     SourcePlatform,
     SourceQuality,
     SourceStatus,
@@ -98,7 +99,15 @@ class SourceVideo(UuidPkMixin, TimestampMixin, StatusTrackingMixin, Base):
         Uuid(), ForeignKey("source_videos.id")
     )
 
+    # NULL = real footage. A `SourceOrigin` value (a plain string, so a later kind needs no
+    # migration) = made by an AI or an animation: never evidence of a dish (W2).
+    origin: Mapped[str | None] = mapped_column(String(16))
+
     scenes: Mapped[list["Scene"]] = relationship(back_populates="source_video")
+
+    @validates("origin")
+    def _known_origin(self, _key: str, value: str | None) -> str | None:
+        return None if value is None else SourceOrigin(value).value
 
     @validates("hash", "file_path")
     def _write_once(self, key: str, value: str | None) -> str | None:
@@ -137,6 +146,9 @@ class Scene(UuidPkMixin, TimestampMixin, Base):
     ocr: Mapped[list[Any] | None] = mapped_column(JSON())
     quality_scores: Mapped[dict[str, Any] | None] = mapped_column(JSON())
     crop_safe: Mapped[bool | None] = mapped_column(Boolean())
+    # Detector output on the middle keyframe (intelligence/regions.py `SceneRegions.to_json`):
+    # labelled boxes + dish_center / fire_center / lid_open_ms. SQL NULL until a detector runs.
+    regions: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     analysis_version: Mapped[str | None] = mapped_column(String(64))
 
     source_video: Mapped[SourceVideo] = relationship(back_populates="scenes")

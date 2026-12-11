@@ -9,7 +9,10 @@ dish they show. A confirmed label counts as evidence for NAMING that dish
   name left the menu): both need a new confirmation (status `reconfirm`);
 - the owner's second look: when the text of a covered scene verifies another dish than the one
   chosen, the request is refused (409) until it is sent again with `override_text`;
-- every mutation is audited in its own transaction; a batch is all or nothing.
+- every mutation is audited in its own transaction; a batch is all or nothing;
+- every decision is also a feedback event (kind `dish_label`) in the same transaction, for the
+  lessons of phase C: one per clip or scene set or cleared, a batch one per scene under one
+  batch id.
 
 The list costs a constant number of queries per page: labels, corrections and eligible scenes are
 read for the whole library (at most a few thousand small rows), frames and suggestions only for
@@ -24,11 +27,11 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from vian_studio.api.audit import AuditService
+from vian_studio.api.audit import Actor, AuditService
 from vian_studio.api.dependencies import AuditDep, FactoryDep, PrincipalDep, SettingsDep
 from vian_studio.api.errors import ApiError, not_found
 from vian_studio.api.media import media_url
@@ -37,13 +40,17 @@ from vian_studio.config import Settings
 from vian_studio.db import search_fold
 from vian_studio.domain.enums import EvidenceStatus, RenderStatus
 from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
+from vian_studio.feedback_events.schemas import FeedbackEventIn
+from vian_studio.feedback_events.service import record_feedback_event
 from vian_studio.intelligence.corrections import load_corrections
 from vian_studio.intelligence.dish_labels import (
     LabelRow,
     MenuIndex,
     OwnerLabels,
     SceneLabel,
+    SourceNotRealError,
     load_owner_labels,
+    require_real_footage,
     resolve_label,
 )
 from vian_studio.intelligence.dish_suggestions import (
@@ -56,6 +63,7 @@ from vian_studio.models import DishLabel, RenderJob, Scene, SourceVideo, Timelin
 from vian_studio.models.base import utcnow
 from vian_studio.planning.claims import MenuNames, scene_clip_text, verified_dishes
 from vian_studio.repositories import BrandSnapshotRepository
+from vian_studio.sources.origin import origin_label
 
 router = APIRouter(tags=["dish-labels"])
 
@@ -130,6 +138,9 @@ class DishFrameOut(BaseModel):
 class DishClipOut(BaseModel):
     source_id: uuid.UUID
     caption: str | None = None
+    # Not real footage: an AI or animation made it, so no dish can be confirmed for it (422).
+    origin: str | None = None
+    origin_label: str | None = None
     scene_count: int  # eligible scenes
     scenes_labeled: int  # eligible scenes under a decision in force (their own or the clip's)
     scene_overrides: int  # eligible scenes with a label of their own
@@ -149,7 +160,7 @@ class DishClipPage(BaseModel):
 
 
 class DishLabelSummary(BaseModel):
-    clips_total: int
+    clips_total: int  # real footage only; clips an AI or an animation made are counted apart
     clips_done: int
     clips_partial: int
     clips_todo: int
@@ -157,6 +168,7 @@ class DishLabelSummary(BaseModel):
     scenes_covered: int
     scenes_total: int
     orphaned_labels: int
+    ai_clips: int  # clips an AI or an animation made: hidden from this tab, no dish to confirm
 
 
 class DishSceneOut(BaseModel):
@@ -280,13 +292,14 @@ class _Facts:
     reconfirm: bool = False
     status: Status = "todo"
     suspended_by_clip: set[str] = field(default_factory=set)
+    origin: str | None = None  # NULL = real footage; else an AI or animated clip (never named)
 
 
 def _overview(
     session: Session, labels: OwnerLabels, menu: MenuIndex, only: uuid.UUID | None = None
 ) -> list[_Facts]:
     """Every clip that has scenes (or just `only`), oldest first, with its label standing."""
-    clips = select(SourceVideo.id, SourceVideo.caption).order_by(
+    clips = select(SourceVideo.id, SourceVideo.caption, SourceVideo.origin).order_by(
         SourceVideo.created_at, SourceVideo.id
     )
     scenes = (
@@ -306,8 +319,8 @@ def _overview(
     for scene_id, source_id in session.execute(scenes):
         by_clip.setdefault(source_id, []).append(scene_id)
     out: list[_Facts] = []
-    for source_id, caption in session.execute(clips):
-        facts = _Facts(source_id, caption, by_clip.get(source_id, []))
+    for source_id, caption, origin in session.execute(clips):
+        facts = _Facts(source_id, caption, by_clip.get(source_id, []), origin=origin)
         for scene_id in facts.scenes:
             label = labels.for_scene(scene_id, source_id)
             if label is None:
@@ -391,6 +404,8 @@ def _clip_outs(
             status=f.status,
             sample_frames=frames.get(f.source_id, []),
             label=f.label,
+            origin=f.origin,
+            origin_label=origin_label(f.origin),
             suggestions=[_suggestion_out(s) for s in suggestions.get(f.source_id, [])],
             text_dishes=_text_dishes(suggestions.get(f.source_id, [])),
         )
@@ -463,8 +478,16 @@ def summary(factory: FactoryDep) -> DishLabelSummary:
     """Progress of the confirmation: clips by status, scenes covered, labels to redo."""
     with factory() as session:
         menu = _menu(session)
-        facts = _overview(session, load_owner_labels(session), menu.index)
+        # A clip an AI or an animation made is not part of the work to confirm: not counted.
+        facts = [
+            f
+            for f in _overview(session, load_owner_labels(session), menu.index)
+            if f.origin is None
+        ]
         count = [f.status for f in facts]
+        ai_clips = session.scalar(
+            select(func.count()).select_from(SourceVideo).where(SourceVideo.origin.is_not(None))
+        )
         return DishLabelSummary(
             clips_total=len(facts),
             clips_done=count.count("done"),
@@ -474,6 +497,7 @@ def summary(factory: FactoryDep) -> DishLabelSummary:
             scenes_covered=sum(f.covered for f in facts),
             scenes_total=sum(len(f.scenes) for f in facts),
             orphaned_labels=sum(f.orphaned for f in facts),
+            ai_clips=int(ai_clips or 0),
         )
 
 
@@ -491,7 +515,12 @@ def list_clips(
     covered, reconfirm = a label to confirm again. `q` ignores case and Vietnamese marks."""
     with factory() as session:
         menu = _menu(session)
-        facts = _overview(session, load_owner_labels(session), menu.index)
+        # Clips an AI or an animation made are never listed here (see the summary's ai_clips).
+        facts = [
+            f
+            for f in _overview(session, load_owner_labels(session), menu.index)
+            if f.origin is None
+        ]
         if status != "all":
             facts = [f for f in facts if f.status == status]
         wanted = search_fold(q.strip()) if q and q.strip() else None
@@ -666,6 +695,16 @@ def _affected_drafts(session: Session, changed: Collection[uuid.UUID]) -> int:
     return count
 
 
+def _real_footage(
+    session: Session, *, source: uuid.UUID | None = None, scene: uuid.UUID | None = None
+) -> None:
+    """The write refuses a clip an AI made (422 `source_not_real`), whatever the route."""
+    try:
+        require_real_footage(session, source_id=source, scene_id=scene)
+    except SourceNotRealError as refused:
+        raise ApiError(422, refused.code, refused.message) from refused
+
+
 def _store(
     session: Session,
     who: Any,
@@ -677,6 +716,7 @@ def _store(
     overrode_text: bool,
 ) -> dict[str, Any] | None:
     """Insert or replace the label of one target; returns the previous value for the audit."""
+    _real_footage(session, source=source, scene=scene)
     row = _find_label(session, source=source, scene=scene)
     previous = _previous(row)
     if row is None:
@@ -729,6 +769,7 @@ def confirm_clip(
         with factory() as session:
             menu = _menu(session)
             _clip_exists(session, source_id)
+            _real_footage(session, source=source_id)
             chosen = _choose(menu, body.dishes, body.no_dish, clip=True)
             resolver = _PinnedResolver(settings, factory)
             scenes = list(
@@ -759,6 +800,14 @@ def confirm_clip(
             )
             changed = {s for s, was in _owner_sets(session, scenes).items() if was != before[s]}
             affected = _affected_drafts(session, changed)
+            _label_event(
+                session,
+                who,
+                source_id=source_id,
+                previous=previous,
+                dishes=chosen,
+                overrode_text=bool(conflicts),
+            )
             _record(
                 audit,
                 who,
@@ -790,6 +839,41 @@ def _record(
     audit.record(who, action, subject, subject_id, details, session=session)
 
 
+def _label_event(
+    session: Session,
+    who: Actor,
+    *,
+    source_id: uuid.UUID,
+    scene_id: uuid.UUID | None = None,
+    previous: dict[str, Any] | None,
+    dishes: Sequence[str] | None,
+    overrode_text: bool = False,
+    batch_id: uuid.UUID | None = None,
+) -> None:
+    """The owner's decision on one clip or scene as a feedback event. `dishes` None = the label was
+    cleared (no `after`); `previous` None = there was none before."""
+    after: dict[str, Any] | None = None
+    if dishes is not None:
+        after = {"level": "clip" if scene_id is None else "scene"}
+        if scene_id is not None:
+            after["source_id"] = str(source_id)
+        after.update(dishes=list(dishes), no_dish=not dishes)
+    record_feedback_event(
+        session,
+        FeedbackEventIn(
+            source="library",
+            kind="dish_label",
+            scene_ref=str(scene_id) if scene_id is not None else None,
+            target_ref=f"scene:{scene_id}" if scene_id is not None else f"clip:{source_id}",
+            reason_codes=["override_text"] if overrode_text else [],
+            before=previous,
+            after=after,
+            batch_id=batch_id,
+        ),
+        who,
+    )
+
+
 @router.delete("/dish-labels/clips/{source_id}", response_model=DishLabelResult)
 def clear_clip(
     source_id: uuid.UUID,
@@ -815,6 +899,7 @@ def clear_clip(
             session.flush()
             changed = {s for s, was in _owner_sets(session, scenes).items() if was != before[s]}
             affected = _affected_drafts(session, changed)
+            _label_event(session, who, source_id=source_id, previous=previous, dishes=None)
             _record(
                 audit,
                 who,
@@ -844,6 +929,7 @@ def confirm_scene(
         with factory() as session:
             menu = _menu(session)
             source_id = _scene_source(session, scene_id)
+            _real_footage(session, scene=scene_id)
             chosen = _choose(menu, body.dishes, body.no_dish, clip=False)
             resolver = _PinnedResolver(settings, factory)
             conflicts = _conflicts(session, resolver, menu, {scene_id: chosen})
@@ -854,6 +940,15 @@ def confirm_scene(
             )
             changed = {s for s, was in _owner_sets(session, [scene_id]).items() if was != before[s]}
             affected = _affected_drafts(session, changed)
+            _label_event(
+                session,
+                who,
+                source_id=source_id,
+                scene_id=scene_id,
+                previous=previous,
+                dishes=chosen,
+                overrode_text=bool(conflicts),
+            )
             _record(
                 audit,
                 who,
@@ -895,6 +990,9 @@ def clear_scene(
             session.flush()
             changed = {s for s, was in _owner_sets(session, [scene_id]).items() if was != before[s]}
             affected = _affected_drafts(session, changed)
+            _label_event(
+                session, who, source_id=source_id, scene_id=scene_id, previous=previous, dishes=None
+            )
             _record(
                 audit,
                 who,
@@ -924,6 +1022,7 @@ def confirm_scenes(
         with factory() as session:
             menu = _menu(session)
             _clip_exists(session, source_id)
+            _real_footage(session, source=source_id)
             items = {item.scene_id: item for item in body.items}  # a repeated scene: the last wins
             in_clip = set(
                 session.scalars(
@@ -943,14 +1042,25 @@ def confirm_scenes(
             _second_look(conflicts, body.override_text)
             scene_ids = list(items)
             before = _owner_sets(session, scene_ids)
+            batch_id = uuid.uuid4()
             for scene_id, dishes in chosen.items():
-                _store(
+                previous = _store(
                     session,
                     who,
                     menu,
                     scene=scene_id,
                     dishes=dishes,
                     overrode_text=scene_id in conflicts,
+                )
+                _label_event(
+                    session,
+                    who,
+                    source_id=source_id,
+                    scene_id=scene_id,
+                    previous=previous,
+                    dishes=dishes,
+                    overrode_text=scene_id in conflicts,
+                    batch_id=batch_id,
                 )
             changed = {s for s, was in _owner_sets(session, scene_ids).items() if was != before[s]}
             affected = _affected_drafts(session, changed)

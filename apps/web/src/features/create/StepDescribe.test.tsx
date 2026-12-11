@@ -32,7 +32,7 @@ describe("StepDescribe (bước ① Mô tả)", () => {
     vi.mocked(api.getMenuItems).mockResolvedValue([]);
     render(<StepDescribe onQueued={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/chưa có menu đã duyệt/i);
-    expect(screen.getByRole("link", { name: "Mở Cài đặt > Menu món" })).toHaveAttribute("href", "/settings#menu");
+    expect(screen.getByRole("link", { name: "Mở Cài đặt · Menu món" })).toHaveAttribute("href", "/settings#menu");
     const button = screen.getByRole("button", { name: "Lên ý tưởng" });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -85,7 +85,7 @@ describe("StepDescribe (bước ① Mô tả)", () => {
     fireEvent.click(screen.getByLabelText("Món ăn"));
     fireEvent.change(screen.getByLabelText("Số phương án"), { target: { value: "3" } });
     fireEvent.click(screen.getByLabelText(/chỉ một đợt clip/i));
-    fireEvent.change(screen.getByLabelText("Tên file bắt đầu bằng"), { target: { value: " cha-ca-lang " } });
+    fireEvent.change(screen.getByLabelText("Tên tệp bắt đầu bằng"), { target: { value: " cha-ca-lang " } });
     fireEvent.change(screen.getByLabelText("Bạn muốn video thế nào?"), {
       target: { value: "  Món mới: Chả cá lăng, có ở cả 2 cơ sở  " },
     });
@@ -120,9 +120,9 @@ describe("StepDescribe (bước ① Mô tả)", () => {
     render(<StepDescribe onQueued={vi.fn()} />);
     await menuChecked();
     fireEvent.click(screen.getByLabelText(/chỉ một đợt clip/i));
-    fireEvent.change(screen.getByLabelText("Tên file bắt đầu bằng"), { target: { value: "   " } });
+    fireEvent.change(screen.getByLabelText("Tên tệp bắt đầu bằng"), { target: { value: "   " } });
     submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nhập phần đầu tên file của đợt clip.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nhập phần đầu tên tệp của đợt clip.");
     expect(api.generateConcepts).not.toHaveBeenCalled();
   });
 
@@ -149,7 +149,7 @@ describe("StepDescribe (bước ① Mô tả)", () => {
     );
     submit();
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/vào cài đặt > menu món/i));
-    expect(screen.getByRole("link", { name: "Mở Cài đặt > Menu món" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mở Cài đặt · Menu món" })).toBeInTheDocument();
   });
 
   it("không có chữ kỹ thuật trong bước Mô tả", async () => {

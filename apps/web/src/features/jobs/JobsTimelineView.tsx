@@ -20,22 +20,30 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useRouteId } from "@/lib/useRouteId";
-import { isClaudeWaiting } from "@/lib/jobs";
+import { isAiWaiting } from "@/lib/jobs";
+import { aiFailureNotice, aiWaitingBadge, aiWaitNotice, useAiProvider } from "@/lib/aiProvider";
 import { Spinner } from "@/components/Spinner";
+import { LOG_ERROR_LABEL } from "@/lib/labels";
 
 const JOB_KIND_LABELS: Record<string, string> = {
   source_analyze: "Phân tích video nguồn",
   tts_generate: "Tạo giọng đọc thuyết minh",
-  render_review: "Dựng bản duyệt (review)",
+  render_review: "Dựng bản duyệt",
   render_preview: "Dựng video",
   source_sync: "Đồng bộ nguồn video",
-  source_import: "Nhập file video vào kho",
+  source_import: "Nhập tệp video vào kho",
   brand_sync: "Đồng bộ thương hiệu & Menu",
   concept_generate: "Sinh ý tưởng video AI",
   editorial_qc: "AI xem lại nội dung video",
   music_import: "Nhập nhạc nền bản quyền",
+  source_index: "Chuẩn bị để tìm cảnh",
+  source_download: "Tải video nguồn",
+  voice_sample: "Nghe thử giọng đọc",
+  cleanup: "Dọn tệp tạm",
+  export: "Xuất video để đăng",
 };
-const getJobKindLabel = (kind: string) => JOB_KIND_LABELS[kind] ?? kind;
+// A kind with no staff word never shows its code.
+const getJobKindLabel = (kind: string) => JOB_KIND_LABELS[kind] ?? "Việc nền khác";
 
 const STATUS_BADGES: Record<string, { Icon: LucideIcon; label: string; tone: string; spin?: boolean }> = {
   running: { Icon: RefreshCw, label: "Đang chạy", tone: "bg-blue-500/10 text-blue-400 border border-blue-500/20", spin: true },
@@ -76,6 +84,8 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
   const [logs, setLogs] = useState<JobLogs | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  // The AI's name is asked for only when a job really waits for it.
+  const provider = useAiProvider(jobs.some((job) => isAiWaiting(job) || Boolean(job.error_code)));
 
   const fetchJobsList = useCallback(async () => {
     setLoading(true);
@@ -118,7 +128,7 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
     } catch {
       setLogs({
         job_id: targetJobId,
-        lines: ["[ERROR] Không thể lấy chi tiết nhật ký"],
+        lines: [`${LOG_ERROR_LABEL}: Không thể lấy chi tiết nhật ký`],
         truncated: false,
       });
     } finally {
@@ -155,7 +165,7 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
             Tiến độ tác vụ & Nhật ký xử lý
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Theo dõi quá trình trích xuất cảnh, suy luận giọng đọc AI, dựng video và trạng thái thử lại (retry)
+            Theo dõi quá trình trích xuất cảnh, suy luận giọng đọc AI, dựng video và trạng thái thử lại
           </p>
         </div>
 
@@ -196,7 +206,10 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
         <div className="space-y-4">
           {jobs.map((job) => {
             const isRetrying = job.status === "failed" && job.attempt < job.max_attempts;
-            const waitingForClaude = isClaudeWaiting(job);
+            const waitingForAi = isAiWaiting(job);
+            const waitNotice = waitingForAi ? aiWaitNotice(provider, job.wait_reason) : null;
+            // A failed job whose failure came from the AI (error_code) reads the notice of its kind.
+            const failNotice = !waitingForAi ? aiFailureNotice(provider, job.error_code) : null;
 
             return (
               <div
@@ -219,21 +232,21 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
                   </div>
 
                   <div className="flex items-center gap-3 self-start sm:self-auto">
-                    {waitingForClaude ? (
+                    {waitingForAi ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
                         <Clock className="w-3.5 h-3.5" />
-                        <span>Đang chờ Claude</span>
+                        <span>{aiWaitingBadge(provider)}</span>
                       </span>
                     ) : (
                       getStatusBadge(job.status)
                     )}
 
-                    {waitingForClaude && (
+                    {waitingForAi && (
                       <button
                         onClick={() => handleRetryJob(job.id)}
                         disabled={retryingId === job.id}
                         aria-label={`Thử lại ngay ${job.id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-medium border border-amber-500/30 transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-medium border border-amber-500/30 transition-colors disabled:opacity-[0.48]"
                       >
                         <RotateCcw className={`w-3.5 h-3.5 ${retryingId === job.id ? "animate-spin" : ""}`} />
                         <span>{retryingId === job.id ? "Đang gửi..." : "Thử lại ngay"}</span>
@@ -245,7 +258,7 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
                         onClick={() => handleRetryJob(job.id)}
                         disabled={retryingId === job.id}
                         aria-label={`Thử lại ${job.id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-medium border border-amber-500/30 transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-medium border border-amber-500/30 transition-colors disabled:opacity-[0.48]"
                       >
                         <RotateCcw className={`w-3.5 h-3.5 ${retryingId === job.id ? "animate-spin" : ""}`} />
                         <span>{retryingId === job.id ? "Đang gửi..." : "Thử lại"}</span>
@@ -275,19 +288,22 @@ export default function JobsTimelineView({ jobId }: JobsTimelineViewProps = {}) 
                   {job.finished_at && <span>Kết thúc: {formatDateTime(job.finished_at)}</span>}
                 </div>
 
-                {/* A wait for Claude is not an error: the server's plain message, in amber */}
-                {waitingForClaude && job.last_error && (
+                {/* A wait for the AI is not an error: the server's plain message, in amber */}
+                {waitingForAi && job.last_error && (
                   <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2">
                     <Clock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <span>{job.last_error}</span>
+                    <span>
+                      {waitNotice?.text ?? job.last_error}
+                      {waitNotice && <span className="block mt-1 opacity-80">{job.last_error}</span>}
+                    </span>
                   </div>
                 )}
 
                 {/* Error message if failed */}
-                {!waitingForClaude && job.last_error && (
+                {!waitingForAi && (job.last_error || failNotice) && (
                   <div className="p-3 rounded-xl bg-red-950/40 border border-red-900/60 text-xs text-red-300 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                    <span>{job.last_error}</span>
+                    <span>{failNotice ? failNotice.text : job.last_error}</span>
                   </div>
                 )}
               </div>

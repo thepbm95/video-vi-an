@@ -53,7 +53,7 @@ export const SOURCE_CHOICE_LABELS = {
   new: "Chỉ clip mới",
   mixed: "Mới + cũ (ưu tiên mới)",
   pick: "Tự chọn clip",
-  prefix: "Chỉ một đợt clip (tên file bắt đầu bằng…)",
+  prefix: "Chỉ một đợt clip (tên tệp bắt đầu bằng…)",
 } as const;
 
 export const PICK_REASON_TEXT = "Chưa chọn clip nào: bấm “Chọn clip” ở Nguồn clip để chọn ít nhất một clip.";
@@ -149,6 +149,17 @@ export function ideaReason(status: ConceptStatus, hasScript: boolean): string | 
   }
 }
 
+/* ---- Ba bước của màn biên tập (H3): thanh trên và thẻ "Hướng dẫn lần đầu" cùng đọc hai hằng này ---- */
+
+export const EDITOR_STEPS = ["Xem cảnh và sửa chữ", "Đánh dấu và gửi AI sửa", "Dựng thử và chốt duyệt"] as const;
+
+/** Gợi ý một câu cho từng bước, cùng thứ tự với EDITOR_STEPS (chữ Hydrogen viết, Opus duyệt). */
+export const EDITOR_STEP_HINTS = [
+  "Bấm từng cảnh để xem hình, hoặc mở Lời & chữ để chỉnh câu chữ trên video.",
+  "Chọn Đổi cảnh hoặc Bỏ cảnh ở chỗ chưa ưng rồi bấm Gửi AI sửa tất cả ở góc dưới.",
+  "Sang màn Dựng & duyệt để xác nhận tên món, dựng bản xem thử rồi chốt duyệt tải về.",
+] as const;
+
 /* ---- Banned words (spec "Danh sách cấm ở giao diện thường") ---- */
 
 export const BANNED_WORDS: readonly (readonly [string, RegExp])[] = [
@@ -174,6 +185,7 @@ export const BANNED_WORDS: readonly (readonly [string, RegExp])[] = [
   ["mã tác vụ", /mã (tác vụ|tiến trình)/i],
   ["mã băm", /mã băm/i],
   ["chỉ mục", /chỉ mục/i],
+  ["file", /\bfiles?\b/i],
   ["[khoá]", /\[[a-z][a-z0-9_]*\]/i],
 ];
 
@@ -285,6 +297,8 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackKind, string> = {
 
 export const FEEDBACK_REASON_MAX = 1000;
 export const UNKNOWN_DISH_LABEL = "Không rõ";
+// Tiền tố dòng lỗi trong nhật ký tác vụ (thay cho mã "[ERROR]" kỹ thuật).
+export const LOG_ERROR_LABEL = "Lỗi";
 export const REPORT_MENU_FAILED_TEXT = "Chưa tải được menu món. Đóng hộp rồi mở lại.";
 export const REPORT_NO_SCENES_TEXT = "Kịch bản này chưa có cảnh để chọn. Hãy chọn “Khác” hoặc “Ý tưởng không hợp”.";
 export const REPORT_NO_JOB_TEXT = "Đã ghi bài học nhưng máy chưa nhận việc viết lại. Đóng hộp rồi bấm Báo sai lại nếu cần.";
@@ -441,6 +455,58 @@ export const BEAT_ROLE_LABELS: Record<string, string> = {
   cta: "Kêu gọi",
 };
 
+/* ---- Chữ kỹ thuật lọt vào tóm tắt ý tưởng và thẻ clip (D1) ---- */
+
+// Time range after a beat name: "(0–2s)" -> "(0–2 giây)".
+const BEAT_TIME = String.raw`\s*\(\s*\d+\s*[–-]\s*\d+\s*s\s*\)`;
+const BEAT_ROLE_BEFORE_TIME = new RegExp(
+  String.raw`\b(${Object.keys(BEAT_ROLE_LABELS)
+    .sort((a, b) => b.length - a.length)
+    .join("|")})(?=${BEAT_TIME})`,
+  "gi"
+);
+const BEAT_TIME_RANGE = /\(\s*(\d+)\s*[–-]\s*(\d+)\s*s\s*\)/g;
+const CODE_ASSIGNMENT = /\s*\(\s*[a-z]+(?:_[a-z]+)*\s*=\s*[\w.]+\s*\)/gi;
+const LOOSE_CODE = /\b[a-z]+(?:_[a-z]+)+\b/gi;
+
+/** AI-written idea text in staff words: "(keep_source_audio=false)" is dropped, beat names such as
+    "Hook (0–2s)" / "Cultural_hook (0–3s)" take their BEAT_ROLE_LABELS word, any other snake_case token loses its underscores. */
+export function humanizeIdeaText(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(CODE_ASSIGNMENT, "")
+    .replace(BEAT_ROLE_BEFORE_TIME, (word) => BEAT_ROLE_LABELS[word.toLowerCase()] ?? word)
+    .replace(BEAT_TIME_RANGE, "($1–$2 giây)")
+    .replace(/\bItem\s+(\d+)\b/g, "Món $1")
+    .replace(LOOSE_CODE, (word) => BEAT_ROLE_LABELS[word.toLowerCase()] ?? word.replace(/_/g, " "));
+}
+
+/* Nền tảng của clip (SourcePlatform của máy chủ: tiktok, manual; ô lọc ở Kho clip còn kể thêm vài nền tảng). */
+export const PLATFORM_LABELS: Record<string, string> = {
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  instagram: "Instagram",
+  manual: "Tải lên thủ công",
+  local: "Tải lên cục bộ",
+};
+export const OTHER_PLATFORM_LABEL = "Nguồn khác";
+
+export function platformLabel(platform: string | null | undefined): string {
+  return effectLabel(PLATFORM_LABELS, (platform ?? "").toLowerCase()) ?? OTHER_PLATFORM_LABEL;
+}
+
+/* Chất lượng nguồn (SourceQuality của máy chủ): file gốc hay bản tải từ mạng. */
+export const SOURCE_QUALITY_LABELS: Record<string, string> = {
+  original: "Bản gốc",
+  platform_ok: "Bản tải từ mạng, đủ nét",
+  platform_low: "Bản tải từ mạng, kém nét",
+  unknown: "Chưa rõ",
+};
+
+export function sourceQualityLabel(quality: string | null | undefined): string {
+  return effectLabel(SOURCE_QUALITY_LABELS, quality) ?? SOURCE_QUALITY_LABELS.unknown;
+}
+
 export const END_CARD_LABEL = "Thẻ kết thúc";
 /* Độ dài thẻ kết thúc: API không công bố ("Thiếu ở API"); chép từ effects.END_CARD_MS, có test Python giữ khớp. */
 export const END_CARD_MS = 2500;
@@ -462,3 +528,64 @@ export const NUMERAL_LABEL = "Số lớn";
 export function effectLabel(labels: Record<string, string>, value: unknown): string | null {
   return typeof value === "string" && Object.hasOwn(labels, value) ? labels[value] : null;
 }
+
+/* Tên 25 chuyển cảnh (nguồn: dieu-phoi/giai-doan-b/nhan-B.md mục C). Mã là chuỗi mở: mã lạ rơi về nhãn chung. */
+export const TRANSITION_LABELS: Record<string, string> = {
+  cut: "Cắt thẳng",
+  match_cut: "Cắt nối nhịp",
+  dissolve: "Mờ chồng",
+  fade_black: "Tối dần rồi sáng",
+  blur: "Nhoè rồi rõ",
+  slide: "Trượt ngang",
+  zoom: "Phóng chuyển cảnh",
+  slide_right: "Trượt sang phải",
+  slide_up: "Trượt lên trên",
+  slide_down: "Trượt xuống dưới",
+  wipe_left: "Quét sang trái",
+  wipe_right: "Quét sang phải",
+  circle_open: "Mở vòng tròn",
+  circle_close: "Đóng vòng tròn",
+  fade_white: "Loé trắng chuyển",
+  radial: "Quét xoay tròn",
+  pixelize: "Vỡ hạt chuyển",
+  whip: "Vụt ngang nhoè",
+  zoom_through: "Phóng xuyên cảnh",
+  flash_hit: "Loé sáng ấm",
+  spin: "Xoay tròn cảnh",
+  cube_flip: "Lật khối",
+  light_leak: "Vệt nắng quét",
+  lens_warp: "Phồng rồi bung",
+  split_curtain: "Tách rèm đôi",
+};
+export const OTHER_TRANSITION_LABEL = "Chuyển cảnh khác";
+export const transitionLabel = (code: string): string => TRANSITION_LABELS[code] ?? OTHER_TRANSITION_LABEL;
+
+/* Mô tả ngắn từng chuyển cảnh (nguồn: nhan-B.md mục C, tối đa 12 từ). Test Python `test_transition_labels_match_web.py` giữ khớp. */
+export const TRANSITION_DESCRIPTIONS: Record<string, string> = {
+  cut: "Chuyển sang cảnh sau ngay, không có hiệu ứng.",
+  match_cut: "Nối liền hai cảnh có dáng hoặc động tác giống nhau.",
+  dissolve: "Cảnh trước mờ dần hoà vào cảnh sau.",
+  fade_black: "Hình tối xuống nền đen rồi mở sang cảnh mới.",
+  blur: "Cảnh mờ nhoè nhẹ rồi rõ dần sang cảnh sau.",
+  slide: "Cảnh mới trượt ngang qua để thay cảnh cũ.",
+  zoom: "Phóng to nhanh vào khung hình để sang cảnh mới.",
+  slide_right: "Cảnh mới trượt sang phải để thế chỗ cảnh cũ.",
+  slide_up: "Cảnh mới đẩy từ dưới lên thay cảnh cũ.",
+  slide_down: "Cảnh mới trượt từ trên xuống thay cảnh cũ.",
+  wipe_left: "Đường quét chạy sang trái, lộ dần cảnh mới.",
+  wipe_right: "Đường quét chạy sang phải, lộ dần cảnh mới.",
+  circle_open: "Vòng tròn mở rộng từ giữa, lộ ra cảnh mới.",
+  circle_close: "Vòng tròn thu nhỏ vào giữa rồi sang cảnh mới.",
+  fade_white: "Màn hình sáng trắng nhẹ rồi hiện cảnh mới.",
+  radial: "Cảnh mới quét theo vòng tròn như kim đồng hồ.",
+  pixelize: "Hình vỡ thành các ô vuông nhỏ rồi ghép cảnh mới.",
+  whip: "Cảnh vụt ngang, nhoè nhanh sang cảnh kế.",
+  zoom_through: "Hình phóng sâu rồi mở ra cảnh kế.",
+  flash_hit: "Ánh ấm loé lên đúng lúc đổi cảnh.",
+  spin: "Khung hình xoay tròn để lộ cảnh tiếp theo.",
+  cube_flip: "Cảnh trước lật như mặt khối sang cảnh sau.",
+  light_leak: "Một vệt sáng ấm quét ngang toàn khung hình.",
+  lens_warp: "Hình phồng cong ở giữa rồi bung sang cảnh mới.",
+  split_curtain: "Cảnh trước tách đôi sang hai bên, lộ cảnh sau.",
+};
+export const transitionDescription = (code: string): string => TRANSITION_DESCRIPTIONS[code] ?? "";

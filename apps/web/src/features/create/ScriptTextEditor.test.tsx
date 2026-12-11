@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ScriptTextEditor from "./ScriptTextEditor";
 import * as api from "@/lib/api";
+import { MENU_SETTINGS_HREF } from "@/lib/labels";
 import { expectNoBannedWords } from "@/test/visibleText";
 
 vi.mock("@/lib/api");
@@ -49,7 +50,7 @@ describe("ScriptTextEditor: chỗ sửa chữ duy nhất trước khi dựng", (
       expect(api.editTimelineText).toHaveBeenCalledWith("tl-1", { voiceover_script: "Phở nóng, nước trong." })
     );
     expect(onSaved).toHaveBeenCalledWith(saved, { voiceover: true });
-    expect(await screen.findByText("Đã lưu. Lời đọc đã đổi nên hãy tải lại file ghi âm mới.")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu. Lời đọc đã đổi nên hãy tải lại bản ghi âm mới.")).toBeInTheDocument();
   });
 
   it("không cho lưu chữ trống; lỗi tiếng Việt của máy chủ hiện nguyên văn", async () => {
@@ -94,10 +95,75 @@ describe("ScriptTextEditor: chỗ sửa chữ duy nhất trước khi dựng", (
     expect(screen.queryByLabelText("Lời đọc")).toBeNull();
   });
 
+  it("hideHook: ẩn ô Chữ mở đầu, vẫn sửa được chú thích", async () => {
+    render(<ScriptTextEditor {...base} hideHook onSaved={vi.fn()} />);
+    expect(screen.queryByLabelText("Chữ mở đầu")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Chú thích"), { target: { value: "Phở bò Vị An" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu chữ" }));
+    await waitFor(() => expect(api.editTimelineText).toHaveBeenCalledWith("tl-1", { caption: "Phở bò Vị An" }));
+  });
+
   it("video đã duyệt thì khoá sửa chữ", () => {
     render(<ScriptTextEditor {...base} locked onSaved={vi.fn()} />);
     expect(screen.getByLabelText("Chữ mở đầu")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Lưu chữ" })).toBeDisabled();
     expect(screen.getByText("Video đã được duyệt nên không sửa chữ được nữa.")).toBeInTheDocument();
+  });
+});
+
+describe("ScriptTextEditor: màu theo nơi dùng", () => {
+  const OLD_PALETTE = /\b(?:slate|emerald|teal|amber|red|stone|sky|cyan|green|zinc|gray|orange)-\d{2,3}\b/;
+
+  it("mặc định (màn tạo video) giữ nguyên màu cũ: thẻ slate, nút Lưu chữ emerald", () => {
+    const { container } = render(<ScriptTextEditor {...base} onSaved={vi.fn()} />);
+    expect(container.firstElementChild?.className).toContain("bg-slate-900");
+    expect(screen.getByLabelText("Chú thích").className).toContain("bg-slate-950");
+    expect(screen.getByRole("button", { name: "Lưu chữ" }).className).toContain("bg-emerald-600");
+  });
+
+  it("theme='editor': thẻ #201A17, ô nhập #2A221E viền ấm, nút Lưu chữ #9C5540 chữ trắng", () => {
+    const { container } = render(<ScriptTextEditor {...base} theme="editor" onSaved={vi.fn()} />);
+    expect(container.firstElementChild?.className).toContain("bg-[#201A17]");
+    for (const name of ["Chữ mở đầu", "Chú thích", "Lời đọc"]) {
+      const input = screen.getByLabelText(name);
+      expect(input.className).toContain("bg-[#2A221E]");
+      expect(input.className).toContain("border-[rgba(221,197,165,0.2)]");
+    }
+    const save = screen.getByRole("button", { name: "Lưu chữ" });
+    expect(save.className).toContain("bg-[#9C5540]");
+    expect(save.className).toContain("text-white");
+    expect(container.innerHTML).not.toMatch(OLD_PALETTE);
+  });
+
+  it("theme='editor': mọi trạng thái (khoá, để trống, lỗi, đã lưu) cũng không còn màu Tailwind mặc định", async () => {
+    vi.mocked(api.editTimelineText).mockRejectedValueOnce(new Error("Lời đọc tối đa 2 dòng."));
+    const locked = render(<ScriptTextEditor {...base} theme="editor" locked onSaved={vi.fn()} />);
+    expect(locked.container.innerHTML).not.toMatch(OLD_PALETTE);
+    locked.unmount();
+
+    const { container } = render(<ScriptTextEditor {...base} theme="editor" onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Lời đọc"), { target: { value: "   " } });
+    expect(screen.getByText("Không để trống chữ đã sửa.")).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(OLD_PALETTE);
+    fireEvent.change(screen.getByLabelText("Lời đọc"), { target: { value: "Một\nHai\nBa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu chữ" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Lời đọc tối đa 2 dòng.");
+    expect(container.innerHTML).not.toMatch(OLD_PALETTE);
+    fireEvent.change(screen.getByLabelText("Lời đọc"), { target: { value: "Cơm nóng, canh ngọt." } });
+    fireEvent.change(screen.getByLabelText("Chú thích"), { target: { value: "Phở bò Vị An" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu chữ" }));
+    expect(await screen.findByText("Đã lưu chữ.")).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(OLD_PALETTE);
+    expectNoBannedWords(container);
+  });
+
+  it("theme='editor': lỗi thiếu món vẫn có liên kết tới Cài đặt > Menu món", async () => {
+    vi.mocked(api.editTimelineText).mockRejectedValueOnce(Object.assign(new Error("Thiếu menu."), { code: "brand_menu_missing" }));
+    render(<ScriptTextEditor {...base} theme="editor" onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Chú thích"), { target: { value: "Bún chả Vị An" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu chữ" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByRole("link")).toHaveAttribute("href", MENU_SETTINGS_HREF);
+    expect(alert.innerHTML).not.toMatch(/\b(?:red|orange)-\d{2,3}\b/);
   });
 });

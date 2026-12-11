@@ -13,6 +13,7 @@ import {
   type VoiceOut,
 } from "@/lib/api";
 import { getVoiceMimeType, ACCEPTED_VOICE_EXTENSIONS } from "@/lib/audioTypes";
+import FilePick from "@/components/FilePick";
 
 type Provider = "manual" | "gemini";
 
@@ -169,11 +170,11 @@ export default function VoicesSection() {
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 flex-wrap">
                     <span>{voice.display_name}</span>
                     {voice.active ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         Đang dùng
                       </span>
                     ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
                         Chưa kích hoạt
                       </span>
                     )}
@@ -229,26 +230,25 @@ export default function VoicesSection() {
                   <Upload className="w-3.5 h-3.5" />
                   <span>Tải mẫu nghe thử</span>
                 </label>
-                <input
+                <FilePick
                   id={`voice-sample-${voice.id}`}
-                  type="file"
                   accept={ACCEPTED_VOICE_EXTENSIONS.join(",")}
+                  buttonLabel="Chọn tệp"
                   onChange={(e) => {
                     handleSample(voice, e.target.files?.[0]);
                     e.target.value = "";
                   }}
-                  className="block w-full text-xs text-slate-300"
                 />
                 {voice.has_sample === false && !job && (
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Chưa có mẫu. Tải mẫu rồi kích hoạt lại sau khi xử lý xong.
                   </p>
                 )}
                 {job && (
-                  <p className="text-[11px] text-emerald-300 flex items-center gap-1.5">
+                  <p className="text-xs text-emerald-300 flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>
-                      Đã nhận file mẫu, đang xử lý.{" "}
+                      Đã nhận tệp giọng mẫu, đang xử lý.{" "}
                       <Link
                         href={`/jobs/${job.id}`}
                         className="text-orange-400 underline hover:text-orange-300"
@@ -319,7 +319,7 @@ export default function VoicesSection() {
           <button
             type="submit"
             disabled={busy}
-            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-bold"
+            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white text-xs font-bold"
           >
             Đăng ký giọng
           </button>

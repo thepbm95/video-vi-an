@@ -53,6 +53,21 @@ export function resolveStep(q: CreateQuery, renderStatus: RenderStatus | null): 
   return "describe";
 }
 
+/** Sau "Viết kịch bản" ở "Video của tôi": đi xem việc đó. Màn v3 (`createV3`) đọc `job` + `mode=write`; màn cũ đọc `step=ideas`. */
+export function scriptJobHref(conceptId: string, jobId: string, createV3: boolean): string {
+  if (!createV3) return createHref({ step: "ideas", job: jobId, concept: conceptId });
+  const fresh = new URLSearchParams({ job: jobId, mode: "write", concept: conceptId });
+  return `/?${fresh.toString()}`;
+}
+
+/**
+ * Link vào một video (`/?timeline=<id>`, không nêu bước): với cờ `editorV3` bước ③ và ④ nhường cho màn Biên tập (task U13).
+ * Trả mã video cần mở ở màn Biên tập, hoặc null khi vẫn ở màn cũ. Link có `step=` rõ ràng (đi lại giữa các bước của màn cũ) ở lại màn cũ.
+ */
+export function editorTimelineOf(q: CreateQuery, editorV3: boolean): string | null {
+  return editorV3 && q.timeline && !q.step ? q.timeline : null;
+}
+
 export function reachableSteps(q: CreateQuery, renderStatus: RenderStatus | null): CreateStep[] {
   const steps: CreateStep[] = ["describe", "ideas"];
   if (q.timeline) {

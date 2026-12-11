@@ -56,7 +56,7 @@ export default function StepDescribe({ onQueued }: StepDescribeProps) {
     event.preventDefault();
     if (menu !== "ok" || sending) return;
     if (source.choice === "prefix" && !source.prefix.trim()) {
-      setError({ text: "Nhập phần đầu tên file của đợt clip.", menuLink: false });
+      setError({ text: "Nhập phần đầu tên tệp của đợt clip.", menuLink: false });
       return;
     }
     if (!pickReady) return;
@@ -172,7 +172,7 @@ export default function StepDescribe({ onQueued }: StepDescribeProps) {
         type="submit"
         disabled={menu !== "ok" || sending || !pickReady}
         aria-describedby={pickReady ? undefined : "describe-pick-reason"}
-        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold"
+        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] disabled:cursor-not-allowed text-white text-sm font-bold"
       >
         <Sparkles className="w-4 h-4" aria-hidden />
         Lên ý tưởng

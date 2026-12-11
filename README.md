@@ -9,7 +9,7 @@
 
 **Hai lưu ý trước khi bắt đầu:**
 1. Gói này (khoảng 14 MB) **không chứa các tệp video clip**. Bạn cần có sẵn thư mục clip đã lọc của quán trên máy để nối vào phần mềm (Bước 1 hoặc Bước 3).
-2. Phần mềm trong gói là **bản đang chạy ổn định tại quán**. Tài liệu `vi-an\huong-dan\HUONG-DAN-giai-doan-B.md` mô tả màn hình biên tập nâng cấp (giai đoạn B), chỉ dùng khi quán cập nhật mã lên bản đó.
+2. Phần mềm trong gói đã cập nhật lên **giai đoạn B** (giao diện Biên tập mới, bảng phân cảnh, hiệu ứng 3D, Flow...). Tài liệu hướng dẫn chi tiết ở `vi-an\huong-dan\HUONG-DAN-giai-doan-B.md`. Một số tính năng dựng nâng cao của giai đoạn B tắt mặc định trong `.env.example` (xem mục **Giai đoạn B** bên dưới để bật).
 
 ---
 
@@ -130,7 +130,41 @@ powershell -ExecutionPolicy Bypass -File scripts\chay.ps1 -Dung
 5. **Duyệt hoặc sửa**: chưa ổn thì bấm **Yêu cầu sửa** (ghi rõ chỗ cần sửa để AI viết lại cùng ý tưởng) hoặc **Báo sai** (cảnh sai món hoặc cắt ghép xấu, để máy rút kinh nghiệm). Đạt thì bấm **Duyệt**, rồi **Tải về** video, chú thích và ảnh bìa (video dài khoảng 13,5 đến 61,5 giây).
 6. **Đăng**: tải lên TikTok, Reels hoặc Shorts, tự chọn nhạc xu hướng trong ứng dụng, dán chú thích rồi đăng. Video có cảnh do AI tạo thì bật nhãn "Nội dung do AI tạo".
 
-> Tài liệu `docs\operations.md` mô tả kỹ hơn việc vận hành bản hiện tại. Khi quán cập nhật mã lên giai đoạn B (màn Biên tập mới), xem `vi-an\huong-dan\HUONG-DAN-giai-doan-B.md`.
+> Hướng dẫn thao tác màn Biên tập mới (giai đoạn B) xem ở `vi-an\huong-dan\HUONG-DAN-giai-doan-B.md`. Tài liệu `docs\operations.md` mô tả thêm việc vận hành và bảo trì.
+
+---
+
+## 7b. Giai đoạn B: cờ bật trong `.env` và lệnh bảo trì kho
+
+Các màn giao diện mới của giai đoạn B bật sẵn. Riêng các bước dựng chữ kiểu mới, dò vùng món/nồi, hiệu ứng 3D Three.js tắt mặc định trong `.env.example` để an toàn; muốn bật đủ giai đoạn B:
+
+1. **Cài thư viện Three.js** *(chỉ cần khi bật hiệu ứng 3D)*:
+   ```powershell
+   npm --prefix tools\threejs ci
+   ```
+   *(Cần Node.js; dùng `VIAN_THREEJS_MODE=auto` hoặc `software` nếu máy không có GPU rời.)*
+
+2. **Bật cờ trong `.env`** (mở `.env` bằng Notepad, sửa hoặc thêm các dòng sau rồi chạy `scripts\chay.ps1 -KhoiDongLai`):
+   ```ini
+   VIAN_RENDER_TEXT_LOOKS=true
+   VIAN_RENDER_SOLID_LOOK_TOP=true
+   VIAN_RENDER_REGION_FOCUS=true
+   VIAN_RENDER_THREEJS=true
+   VIAN_IMPORT_REGIONS=true
+   ```
+   - `VIAN_RENDER_TEXT_LOOKS` / `VIAN_RENDER_SOLID_LOOK_TOP`: bật vẽ chữ kiểu mới (ảnh PNG) và đặt thẻ đặc ở mép trên khi chưa rõ món.
+   - `VIAN_RENDER_REGION_FOCUS`: dùng vùng món/nồi đã dò để định tâm zoom/spotlight và vị trí khói nóng.
+   - `VIAN_RENDER_THREEJS`: bật hiệu ứng 3D Three.js (`VIAN_THREEJS_MODE=auto`).
+   - `VIAN_IMPORT_REGIONS`: bật dò vùng món/nồi/lửa/vung khi nhập clip mới (tải model ~600 MB lần đầu). Nếu muốn hiện thêm nút đặt mốc mở vung trên giao diện web, build lại web với `NEXT_PUBLIC_STEAM_LID=1`.
+
+3. **Lệnh bảo trì kho (`quet-lai-kho`) sau khi nối kho clip**:
+   Sau khi đã nối kho clip (`scripts\noi-kho-clip.ps1`), chạy lệnh bảo trì để quét lại OCR dày (ngưỡng `0.2`) và dò vùng (`regions`) cho toàn bộ cảnh đã nhập. Luôn chạy thử `--dry-run` trước rồi mới chạy thật:
+   ```powershell
+   uv run python -m vian_studio.intelligence.rescan_library --dry-run
+   uv run python -m vian_studio.intelligence.rescan_library
+   ```
+   - Có thể chạy từng phần hoặc thử ít trước: `--only ocr`, `--only regions`, `--limit 20`, `--source <id>`.
+   - Nếu ngắt giữa chừng (`Ctrl+C`), chạy lại đúng lệnh trên sẽ làm tiếp từ chỗ dừng; tiến độ lưu ở `<data_root>\logs\`.
 
 ---
 
@@ -150,7 +184,7 @@ powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
 
 ## 9. Nguồn AI khác (Codex, Antigravity)
 
-Bản trong gói chạy bằng **Claude**. Bản nâng cấp giai đoạn B có thêm lựa chọn thử nghiệm **Codex** (tài khoản ChatGPT) và **Antigravity** (tài khoản Google), nhưng **chưa khuyến nghị dùng thay Claude**: Codex còn gợi nhầm tên món ở bước lên ý tưởng, Antigravity dựng kịch bản rất chậm. Các lựa chọn này chưa có trong bản mã của gói.
+Mặc định studio dùng **Claude** (`VIAN_AI_PROVIDER=claude`). Giai đoạn B có thêm lựa chọn thử nghiệm **Codex** (`codex`, tài khoản ChatGPT) và **Antigravity** (`agy`, tài khoản Google) trong **Cài đặt → Nguồn AI viết kịch bản**, nhưng **chưa khuyến nghị dùng thay Claude**: Codex còn gợi nhầm tên món ở bước lên ý tưởng, Antigravity dựng kịch bản rất chậm.
 
 ---
 

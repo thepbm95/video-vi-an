@@ -15,6 +15,7 @@ from tests.helpers.timelines import make_draft
 
 from vian_studio.config import Settings
 from vian_studio.domain.enums import JobKind, JobStatus, RenderStatus
+from vian_studio.domain.fingerprint import timeline_fingerprint
 from vian_studio.jobs.runner import JobRunner
 from vian_studio.jobs.schemas import JobContext
 from vian_studio.jobs.service import JobService
@@ -165,6 +166,10 @@ def test_a_draft_is_rendered_once_at_review_quality_and_checked_once(
     }
     assert len(seen["renders"]) == 1 and len(seen["technical_qc"]) == 1
     assert not (env.settings.data_root / "renders" / str(render.id) / "draft.mp4").exists()
+    with env.factory() as session:  # the render records the data it was made of (K4 autorev)
+        stored = session.get(Timeline, env.timeline_id)
+        assert stored is not None and render.qc_report is not None
+        assert render.qc_report["rendered_data"] == timeline_fingerprint(stored.data)
 
 
 def test_a_render_review_job_queued_before_the_upgrade_still_completes(

@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from vian_studio.ai.base import PROVIDER_LABELS, provider_is_experimental, provider_label
 from vian_studio.config import Settings
 from vian_studio.models import Setting
 
@@ -37,12 +38,20 @@ def _channel_url(value: Any) -> str:
     return f"https://{host}{parts.path}".rstrip("/")
 
 
+def _ai_provider(value: Any) -> str:
+    if not isinstance(value, str) or value not in PROVIDER_LABELS:
+        raise ValueError("phải là claude, codex hoặc agy")
+    return value
+
+
 EDITABLE: dict[str, Normalizer] = {
     "tiktok_channel_url": _channel_url,
+    "ai_provider": _ai_provider,
 }
-# Only keys the running system actually reads belong here: the channel URL (next sync). Pillar
-# weights, the voice-over share and the TTS provider come from the environment only; accepting
-# them here would report an override nobody applies.
+# Only keys the running system actually reads belong here: the channel URL (next sync) and the AI
+# provider (read when each job builds its provider, see `ai.factory.settings_with_ai_provider`).
+# Pillar weights, the voice-over share and the TTS provider come from the environment only;
+# accepting them here would report an override nobody applies.
 
 SECRET_FIELDS = ("gemini_api_key",)
 
@@ -85,6 +94,7 @@ def effective_settings(settings: Settings, overrides: dict[str, Any]) -> dict[st
         "pillar_weight_brand_story": settings.pillar_weight_brand_story,
         "voiceover_draft_share": settings.voiceover_draft_share,
         "tts_provider": settings.tts_provider,
+        "ai_provider": settings.ai_provider,
         "claude_provider": settings.claude_provider,
         "render_source_audio": settings.render_source_audio,
         "render_allow_silent": settings.render_allow_silent,
@@ -96,6 +106,13 @@ def effective_settings(settings: Settings, overrides: dict[str, Any]) -> dict[st
         "upload_max_audio_bytes": settings.tts_max_upload_bytes,
     }
     values.update(overrides)
+    stored = values.get("ai_provider")
+    provider = (
+        stored if isinstance(stored, str) and stored in PROVIDER_LABELS else settings.ai_provider
+    )
+    values["ai_provider"] = provider
+    values["ai_provider_label"] = provider_label(provider)
+    values["ai_provider_experimental"] = provider_is_experimental(provider)
     return values
 
 

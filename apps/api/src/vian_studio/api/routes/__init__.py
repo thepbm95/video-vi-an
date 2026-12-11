@@ -5,8 +5,10 @@ from fastapi import FastAPI
 from vian_studio.api.routes import (
     brand,
     claims,
+    coverage,
     dish_labels,
     feedback,
+    flow,
     jobs,
     media,
     music,
@@ -15,6 +17,9 @@ from vian_studio.api.routes import (
     reviews,
     settings,
     sources,
+    storyboard,
+    suggestions_3d,
+    timelines_edit,
     voices,
 )
 
@@ -23,7 +28,12 @@ MODULES = (
     jobs,
     sources,
     planning,
+    storyboard,
+    coverage,
+    flow,
     claims,
+    timelines_edit,
+    suggestions_3d,
     reviews,
     brand,
     music,

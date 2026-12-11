@@ -1,8 +1,9 @@
 """Real FFmpeg draws the intro motions (rack_focus, letterbox, shutter): the clip keeps its slot
 (same number of frames as the plain render of the same draft), the next clip starts on time, and
 each effect looks as planned frame by frame: rack_focus starts soft and ends as sharp as the plain
-clip, letterbox opens from an 18 % slit, shutter flashes white, holds one frame behind a white
-border and plays on from the frame after the held one (so the source is not read any further)."""
+clip, letterbox opens from bars 28 % of the height each (never a black half), shutter flashes
+white, holds one frame behind a white border and plays on from the frame after the held one (so
+the source is not read any further)."""
 
 import subprocess
 from pathlib import Path
@@ -28,6 +29,7 @@ from vian_studio.rendering.filtergraph import (
     ClipAsset,
     RenderAssets,
     letterbox_frames,
+    letterbox_hold_frames,
     rack_windows,
     shutter_plan,
 )
@@ -92,10 +94,10 @@ def slot_of(draft: TimelineDraft) -> tuple[int, int]:
     return clip.timeline_in_ms * FPS // 1000, clip.duration_ms * FPS // 1000
 
 
-def open_rows(frame: np.ndarray) -> int:
-    """The rows of a frame's middle that are not black bar (the hook text is above them)."""
-    rows = frame.shape[0]
-    return int((frame[int(rows * 0.3) : int(rows * 0.7)].mean(axis=1) > 12).sum())
+def bottom_bar_rows(frame: np.ndarray) -> int:
+    """The black rows from the bottom edge up (the bar; nothing is drawn in it)."""
+    dark = frame.mean(axis=1) < 6
+    return int(np.argmin(dark[::-1])) if not dark.all() else len(dark)
 
 
 def test_rack_focus_starts_very_soft_and_is_as_sharp_as_the_plain_clip_after_0_73_s(
@@ -117,23 +119,27 @@ def test_rack_focus_starts_very_soft_and_is_as_sharp_as_the_plain_clip_after_0_7
     assert gap(a[start - 2], b[start - 2]) < 3.5  # nothing changes before the clip
 
 
-def test_letterbox_opens_from_a_slit_and_the_picture_is_untouched_afterwards(pair: Any) -> None:
+def test_letterbox_opens_from_thin_bars_and_the_picture_is_untouched_afterwards(pair: Any) -> None:
     fx, plain, draft = pair("letterbox", "story")
     a, b = all_frames(fx), all_frames(plain)
     start, slot = slot_of(draft)
     assert len(a) == len(b)
     rows = a.shape[1]
     first = a[start]
-    top = first[int(rows * 0.28) : int(rows * 0.38)]  # below the hook text
-    middle = first[int(rows * 0.45) : int(rows * 0.55)]
-    bottom = first[int(rows * 0.62) :]
+    top = first[: int(rows * 0.15)]
+    middle = first[int(rows * 0.4) : int(rows * 0.6)]
+    bottom = first[int(rows * 0.85) :]
     assert top.mean() < 6 and bottom.mean() < 6  # black bars
-    assert middle.mean() > 25  # the slit shows the picture: the first frame is not black
-    # the slit is 18 % of the height at frame 0 and has opened wider half-way
-    assert abs(open_rows(first) - 0.18 * rows) <= 0.04 * rows
+    assert middle.mean() > 25  # the picture shows: the first frame is not black
+    # K4 V3: a bar was never 30 % of the frame or more at the first frame; each is 28 % of the
+    # height at frame 0, holds for the 0.1 s hold and has shrunk half-way through the slide
+    hold = letterbox_hold_frames(FPS)
+    assert abs(bottom_bar_rows(first) - 0.28 * rows) <= 0.03 * rows
+    assert bottom_bar_rows(first) < 0.3 * rows
+    assert bottom_bar_rows(a[start + hold - 1]) >= bottom_bar_rows(first) - 1
     half = letterbox_frames(FPS) // 2
-    assert open_rows(a[start + half]) > open_rows(first) + 0.2 * rows
-    for n in (start + letterbox_frames(FPS) + 1, start + 40, start + slot - 1):
+    assert bottom_bar_rows(a[start + hold + half]) < bottom_bar_rows(first) - 0.05 * rows
+    for n in (start + hold + letterbox_frames(FPS) + 1, start + 40, start + slot - 1):
         assert gap(a[n], b[n]) < 3.5, n  # bars gone: the plain picture
     assert gap(a[start + slot + 3], b[start + slot + 3]) < 3.5
     assert gap(a[start - 2], b[start - 2]) < 3.5

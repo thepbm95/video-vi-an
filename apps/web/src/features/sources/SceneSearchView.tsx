@@ -117,7 +117,7 @@ export default function SceneSearchView() {
           <button
             onClick={() => handleSearch(query)}
             disabled={loading || !query.trim()}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white font-semibold text-sm shadow-lg shadow-orange-600/30 transition-all"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white font-semibold text-sm shadow-lg shadow-orange-600/30 transition-all"
           >
             {loading ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -143,10 +143,10 @@ export default function SceneSearchView() {
             </div>
 
             <div>
-              <label className="block text-slate-400 font-medium mb-1">Nhãn thẻ (Tag/Loại cảnh)</label>
+              <label className="block text-slate-400 font-medium mb-1">Nhãn của cảnh (gõ đúng nhãn đã gắn)</label>
               <input
                 type="text"
-                placeholder="VD: food_close_up"
+                placeholder="VD: cận cảnh món"
                 value={tag}
                 onChange={(e) => setTag(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-orange-500"
@@ -258,7 +258,7 @@ export default function SceneSearchView() {
 
                     {/* Keyframe thumbnail */}
                     {hit.keyframe_urls && hit.keyframe_urls.length > 0 && (
-                      <div className="aspect-video bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
+                      <div className="aspect-[9/16] w-32 max-w-full bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={hit.keyframe_urls[0]}
@@ -278,7 +278,7 @@ export default function SceneSearchView() {
 
                     {/* Footer link to source */}
                     <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-xs text-slate-500">
                         Chất lượng AI: {Math.round((hit.quality || 0.9) * 100)}%
                       </span>
                       <a

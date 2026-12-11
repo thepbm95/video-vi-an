@@ -314,34 +314,35 @@ def test_reading_time_is_300_ms_a_word_and_at_least_one_second() -> None:
 
 
 def test_ten_words_shown_for_a_second_and_a_half_are_stretched_to_three_seconds() -> None:
-    draft = story(both(tune(FIRST_MOVES), with_texts(body(TEN_WORDS, 3000, 4500))))
+    draft = story(both(tune(FIRST_MOVES), with_texts(body(TEN_WORDS, 3100, 4600))))
     timeline, fixes = run(draft, "story")
     assert fixes == ["text_extended:overlay_1"]
-    assert (timeline.tracks.text[1].start_ms, timeline.tracks.text[1].end_ms) == (3000, 6000)
+    assert (timeline.tracks.text[1].start_ms, timeline.tracks.text[1].end_ms) == (3100, 6100)
 
 
 def test_a_text_stops_where_the_next_text_in_the_same_place_begins() -> None:
-    # The next body text (also at the bottom) starts at 5 s: the first may only grow to 5 s.
+    # The next text starts at 5.2 s: the first stretches up to it and the two keep a 100 ms gap.
     draft = story(
         both(
             tune(FIRST_MOVES),
-            with_texts(body(TEN_WORDS, 3000, 4500), body(CTA, 5000, 7000, style="cta")),
+            with_texts(body(TEN_WORDS, 3100, 4600), body(CTA, 5200, 7200, style="cta")),
         )
     )
     timeline, fixes = run(draft, "story")
-    assert fixes == ["text_extended:overlay_1"]
-    assert timeline.tracks.text[1].end_ms == 5000
-    assert timeline.tracks.text[2].end_ms == 7000  # the next text is left alone
+    assert fixes == ["text_extended:overlay_1", "text_overlap_moved:overlay_2"]
+    assert timeline.tracks.text[1].end_ms == 5200
+    assert timeline.tracks.text[2].start_ms == 5300
     assert len(read_warnings(draft.timeline)) == 1  # the 1.5 s original is short too
-    assert len(read_warnings(timeline)) == 1  # 2 s after the stretch: still short, so warned
+    assert len(read_warnings(timeline)) == 1  # 2.1 s after the stretch: still short, so warned
 
 
-def test_a_text_in_another_place_does_not_stop_the_stretch() -> None:
+def test_a_text_in_another_place_does_not_overlap_after_the_stretch() -> None:
     blocker = {"text": CTA, "start_ms": 4500, "end_ms": 7000, "style": "cta", "position": "middle"}
-    draft = story(both(tune(FIRST_MOVES), with_texts(body(TEN_WORDS, 3000, 4500), blocker)))
+    draft = story(both(tune(FIRST_MOVES), with_texts(body(TEN_WORDS, 3100, 4600), blocker)))
     timeline, fixes = run(draft, "story")
-    assert fixes == ["text_extended:overlay_1"]
-    assert timeline.tracks.text[1].end_ms == 6000
+    assert fixes == ["text_extended:overlay_1", "text_overlap_moved:overlay_2"]
+    assert (timeline.tracks.text[1].start_ms, timeline.tracks.text[1].end_ms) == (3100, 6100)
+    assert timeline.tracks.text[2].start_ms == 6200
 
 
 def test_a_text_at_the_end_stops_at_the_end_of_the_video() -> None:
@@ -352,7 +353,7 @@ def test_a_text_at_the_end_stops_at_the_end_of_the_video() -> None:
 
 
 def test_a_text_that_is_long_enough_is_not_touched() -> None:
-    draft = story(both(tune(FIRST_MOVES), with_texts(body(TEN_WORDS, 3000, 6500))))
+    draft = story(both(tune(FIRST_MOVES), with_texts(body(TEN_WORDS, 3100, 6600))))
     timeline, fixes = run(draft, "story")
     assert fixes == []
     assert timeline == draft.timeline
@@ -432,6 +433,12 @@ def top3_with(*transitions: str) -> TimelineDraft:
     return make_effect_draft(SCENES, readable(tune(*changes)), video_format="top3", claims=claims)
 
 
+def softening(fixes: list[str]) -> list[str]:
+    """The strong-transition fixes among `fixes`: these tests are about them. A text the fixture
+    starts at a clip's first frame may also be moved past the change into it (K2fix-textedge)."""
+    return [code for code in fixes if code.startswith("strong_transition_softened")]
+
+
 def kinds(timeline: Timeline) -> list[str]:
     return [clip.transition_out for clip in timeline.tracks.video]
 
@@ -445,7 +452,7 @@ def test_the_soft_transitions_are_the_five_named_in_the_plan() -> None:
 def test_five_strong_transitions_where_dissolve_is_allowed_soften_the_last_three() -> None:
     draft = slow("circle_open", "fade_white", "circle_open", "fade_white", "circle_open", "cut")
     timeline, fixes = run(draft, "slow_closeup")
-    assert fixes == [
+    assert softening(fixes) == [
         "strong_transition_softened:clip_2",
         "strong_transition_softened:clip_3",
         "strong_transition_softened:clip_4",
@@ -482,7 +489,7 @@ def test_soft_transitions_never_count_toward_the_two() -> None:
     # Four soft ones and two strong ones among the clips that have a transition after them.
     draft = slow("dissolve", "fade_black", "circle_open", "blur", "fade_white", "cut")
     _, fixes = run(draft, "slow_closeup")
-    assert fixes == []
+    assert softening(fixes) == []
 
 
 def test_the_last_clips_transition_is_not_counted_and_r5_handles_it() -> None:
@@ -490,6 +497,52 @@ def test_the_last_clips_transition_is_not_counted_and_r5_handles_it() -> None:
     timeline, fixes = run(draft, "slow_closeup")
     assert fixes == ["last_cut:clip_5"]
     assert kinds(timeline)[-1] == "cut"
+
+
+def test_a_transition_the_person_just_set_is_kept_and_another_strong_one_is_lowered() -> None:
+    # strong at 0 and 1; the person sets 4: the one farthest from it (0) is the one lowered
+    draft = slow("circle_open", "fade_white", "cut", "cut", "lens_warp", "cut")
+    timeline, fixes = apply_house_rules(
+        draft.timeline, FORMATS["slow_closeup"], keep_strong=frozenset({4})
+    )
+    assert softening(fixes) == ["strong_transition_softened:clip_0"]
+    assert kinds(timeline) == ["dissolve", "fade_white", "cut", "cut", "lens_warp", "cut"]
+
+
+def test_a_tie_in_distance_lowers_the_later_other_one() -> None:
+    draft = slow("circle_open", "cut", "lens_warp", "cut", "fade_white", "cut")
+    timeline, fixes = apply_house_rules(
+        draft.timeline, FORMATS["slow_closeup"], keep_strong=frozenset({2})
+    )
+    assert softening(fixes) == ["strong_transition_softened:clip_4"]
+    assert kinds(timeline)[:5] == ["circle_open", "cut", "lens_warp", "cut", "dissolve"]
+
+
+def test_more_than_two_just_set_keep_the_first_two_in_time_order() -> None:
+    draft = slow("circle_open", "fade_white", "lens_warp", "cut", "cut", "cut")
+    timeline, fixes = apply_house_rules(
+        draft.timeline, FORMATS["slow_closeup"], keep_strong=frozenset({0, 1, 2})
+    )
+    assert fixes == ["strong_transition_softened:clip_2"]
+    assert kinds(timeline)[:3] == ["circle_open", "fade_white", "dissolve"]
+
+
+def test_a_kept_transition_that_is_soft_or_the_last_clip_changes_nothing() -> None:
+    draft = slow("circle_open", "fade_white", "lens_warp", "cut", "cut", "cut")
+    timeline, fixes = apply_house_rules(
+        draft.timeline, FORMATS["slow_closeup"], keep_strong=frozenset({3, 5})
+    )  # soft / last: not strong clips with a transition, so the usual order decides
+    assert fixes == ["strong_transition_softened:clip_2"]
+    assert kinds(timeline)[:3] == ["circle_open", "fade_white", "dissolve"]
+
+
+def test_without_a_kept_transition_the_order_in_time_decides_as_before() -> None:
+    draft = slow("circle_open", "fade_white", "circle_open", "fade_white", "circle_open", "cut")
+    with_empty, fixes_empty = apply_house_rules(
+        draft.timeline, FORMATS["slow_closeup"], keep_strong=frozenset()
+    )
+    plain, fixes = apply_house_rules(draft.timeline, FORMATS["slow_closeup"])
+    assert (with_empty, fixes_empty) == (plain, fixes)
 
 
 # ------------------------------------------------------------------ texts that overlap
@@ -527,63 +580,65 @@ def spans(timeline: Timeline) -> list[tuple[int, int]]:
     [(story, "story", "zoom_in"), (space, "space", "pan_left")],
     ids=["story", "space"],
 )
-def test_two_texts_at_the_same_place_that_overlap_end_where_the_later_one_starts(
+def test_two_texts_at_the_same_place_that_overlap_end_before_the_later_one_starts(
     make: Callable[[Edit], TimelineDraft], key: str, first_motion: str
 ) -> None:
     moves = tune((0, {"motion": first_motion}))  # a motion the format allows
     draft = make(
-        both(with_texts(body(OVERLAP_BODY, 0, 3000), body(OVERLAP_BODY, 2000, 5000)), moves)
+        both(with_texts(body(OVERLAP_BODY, 3100, 6100), body(OVERLAP_BODY, 5100, 8100)), moves)
     )
     timeline, fixes = run(draft, key)
-    assert spans(timeline)[1:] == [(0, 2000), (2000, 5000)]
+    assert spans(timeline)[1:] == [(3100, 5000), (5100, 8100)]
     assert fixes == ["text_overlap_trimmed:overlay_1"]
 
 
-def test_texts_at_different_places_that_overlap_in_time_are_left_alone() -> None:
+def test_texts_at_different_places_that_overlap_in_time_are_separated() -> None:
     draft = story(
         both(
             with_texts(
-                body(OVERLAP_BODY, 0, 3000),
-                body(OVERLAP_BODY, 2000, 5000, position="middle"),
+                body(OVERLAP_BODY, 3100, 6100),
+                body(OVERLAP_BODY, 5100, 8100, position="middle"),
             ),
             MOVES_FIRST,
         )
     )
     timeline, fixes = run(draft, "story")
-    assert fixes == []
-    assert timeline == draft.timeline
+    assert spans(timeline)[1:] == [(3100, 5000), (5100, 8100)]
+    assert fixes == ["text_overlap_trimmed:overlay_1"]
 
 
 def test_a_chain_of_overlapping_texts_is_trimmed_in_time_order() -> None:
     draft = story(
         both(
             with_texts(
-                body(OVERLAP_BODY, 0, 3000),
-                body(OVERLAP_BODY, 2000, 5000),
-                body(OVERLAP_BODY, 4000, 7000),
+                body(OVERLAP_BODY, 3100, 6100),
+                body(OVERLAP_BODY, 5100, 8100),
+                body(OVERLAP_BODY, 7100, 10100),
             ),
             MOVES_FIRST,
         )
     )
     timeline, fixes = run(draft, "story")
-    assert spans(timeline)[1:] == [(0, 2000), (2000, 4000), (4000, 7000)]
+    assert spans(timeline)[1:] == [(3100, 5000), (5100, 7000), (7100, 10100)]
     assert fixes == ["text_overlap_trimmed:overlay_1", "text_overlap_trimmed:overlay_2"]
 
 
-def test_texts_that_start_at_the_same_moment_are_left_as_they_are() -> None:
+def test_texts_that_start_at_the_same_moment_are_separated() -> None:
     draft = story(
         both(
-            with_texts(body(OVERLAP_BODY, 1000, 3000), body(OVERLAP_BODY, 1000, 2500)), MOVES_FIRST
+            with_texts(body(OVERLAP_BODY, 4000, 6000), body(OVERLAP_BODY, 4000, 5500)), MOVES_FIRST
         )
     )
     timeline, fixes = run(draft, "story")
-    assert fixes == []
-    assert timeline == draft.timeline
+    assert spans(timeline)[1:] == [(4000, 6000), (6100, 7300)]
+    assert fixes == ["text_overlap_moved:overlay_2"]
 
 
 def test_texts_that_do_not_overlap_are_returned_unchanged() -> None:
     draft = story(
-        both(with_texts(body(OVERLAP_BODY, 0, 2000), body(OVERLAP_BODY, 3000, 5000)), MOVES_FIRST)
+        both(
+            with_texts(body(OVERLAP_BODY, 3100, 5100), body(OVERLAP_BODY, 6100, 8100)), MOVES_FIRST
+        )
     )
     timeline, fixes = apply_house_rules(draft.timeline, FORMATS["story"])
     assert fixes == []
@@ -591,21 +646,25 @@ def test_texts_that_do_not_overlap_are_returned_unchanged() -> None:
 
 
 def test_a_trimmed_text_is_not_lengthened_back_over_the_next_one() -> None:
-    # A is trimmed to 0-1000; it needs 2400 ms, but the next text at the same place starts at 1 s,
-    # so the lengthening stage leaves it short. C (short, nothing after it) is still lengthened.
+    # A is trimmed to 3100-4100; it needs 2400 ms, so the lengthening stage leaves it short and
+    # text_timing pushes B to 4200 (100 ms gap). C (short, nothing after it) is still lengthened.
     draft = story(
         both(
             with_texts(
-                body(LONG_BODY, 0, 3000),
-                body(OVERLAP_BODY, 1000, 5000),
-                body(OVERLAP_BODY, 10000, 10500),
+                body(LONG_BODY, 3100, 6100),
+                body(OVERLAP_BODY, 4100, 8100),
+                body(OVERLAP_BODY, 13100, 13600),
             ),
             MOVES_FIRST,
         )
     )
     timeline, fixes = run(draft, "story")
-    assert spans(timeline)[1:] == [(0, 1000), (1000, 5000), (10000, 11200)]
-    assert fixes == ["text_overlap_trimmed:overlay_1", "text_extended:overlay_3"]
+    assert spans(timeline)[1:] == [(3100, 4100), (4200, 8100), (13100, 14300)]
+    assert fixes == [
+        "text_overlap_trimmed:overlay_1",
+        "text_extended:overlay_3",
+        "text_overlap_moved:overlay_2",
+    ]
     assert same_place_overlaps(timeline, FORMATS["story"]) == []
     # the trimmed text is still too brief: the existing warning reports it, nothing new is added
     assert [w for w in read_warnings(timeline) if "overlay 1 " in w]

@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "next lint --dir src",
     "test": "vitest",
+    "e2e": "playwright test layout-fit",
     "codegen": "openapi-typescript openapi.json -o src/lib/generated.ts"
   },
   "dependencies": {

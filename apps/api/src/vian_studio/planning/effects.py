@@ -59,6 +59,24 @@ Sticker = Literal["none", "yum", "drool", "fire", "heart", "sparkle", "wow", "ok
 Layout = Literal["single", "split2", "split3", "grid4", "side2", "pip", "polaroid"]
 
 TEXT_ANIMATIONS: tuple[str, ...] = get_args(TextAnimation)
+# What staff read for each reveal of a text (web labels.ts TEXT_ANIMATION_LABELS carries the same
+# words; tests/unit/planning/test_overlay_animation.py keeps them equal). "none" has its own word.
+TEXT_ANIMATION_LABELS: dict[str, str] = {
+    "pop": "Bật lên",
+    "fade": "Hiện dần",
+    "typewriter": "Gõ chữ",
+    "highlight": "Tô nổi",
+    "wave": "Nổi sóng",
+    "bounce": "Rơi nảy",
+    "slide_in": "Trượt vào",
+    "shake_text": "Rung chữ",
+    "color_shift": "Đổi màu",
+    "karaoke": "Sáng từng từ",
+    "slam": "Chữ dập",
+    "marker": "Khối màu quét",
+    "punch": "Mở đầu phóng mạnh",
+}
+NO_ANIMATION_LABEL = "Hiện ngay"
 MOTIONS: tuple[str, ...] = get_args(Motion)
 LOOKS: tuple[str, ...] = get_args(Look)
 STICKERS: tuple[str, ...] = get_args(Sticker)
@@ -214,6 +232,8 @@ GLASS_TAG_MIN_CLIP_MS = GLASS_MIN_CLIP_MS
 GLASS_TAG_NUMERAL_MIN_CLIP_MS = GLASS_MIN_CLIP_WITH_NUMERAL_MS
 MAX_STEAMS = 2  # clips with steam per video
 STEAM_MIN_CLIP_MS = 1_500  # a clip shorter than this gets no steam (rendering/overlays.py)
+STEAM_MIN_AFTER_OPEN_MS = 800  # a lid moment with less of the clip left than this: no steam
+STEAM_NEEDS_LID_TIME = "steam_needs_lid_time"  # the fix / warning code (planning/steam_lid.py)
 MAX_STICKERS = 2  # stickers per video
 STICKER_GAP_MS = 8_000  # two stickers start this far apart (the kept ones)
 BIG_EFFECT_GAP_MS = 5_000  # two big effects (collage, shake, bw reveal...) start this far apart
@@ -375,13 +395,18 @@ def _glass_tag_rules(
     return fixes
 
 
-def _steam_rules(clips: list["VideoClip"], fmt: "VideoFormat") -> list[str]:
+def _steam_rules(
+    clips: list["VideoClip"], fmt: "VideoFormat", lid_scenes: frozenset[str] = frozenset()
+) -> list[str]:
     """Steam that may not stay is removed from `clips` (in place); returns the fix codes.
 
     The clips are walked in time order and each steam is decided in this order: (1) the format does
     not offer it (`steam_not_in_format`); (2) the clip is a collage (`steam_on_collage`); (3) the
-    clip is under STEAM_MIN_CLIP_MS (`steam_too_short`); (4) MAX_STEAMS are already kept
-    (`steam_removed`). A stripped steam uses no slot. Steam is not a big effect."""
+    clip is under STEAM_MIN_CLIP_MS (`steam_too_short`); (3b) the scene is one of `lid_scenes`
+    (a pot or wok the lid detector could not vouch for) and the clip has no `steam_open_ms`
+    (`steam_needs_lid_time`); (3c) the lid moment leaves less than STEAM_MIN_AFTER_OPEN_MS of the
+    clip (`steam_open_too_late`); (4) MAX_STEAMS are already kept (`steam_removed`). A stripped
+    steam uses no slot. Steam is not a big effect."""
     fixes: list[str] = []
     kept = 0
     order = sorted(range(len(clips)), key=lambda i: (clips[i].timeline_in_ms, i))
@@ -395,6 +420,13 @@ def _steam_rules(clips: list["VideoClip"], fmt: "VideoFormat") -> list[str]:
             code = "steam_on_collage"
         elif clip.duration_ms < STEAM_MIN_CLIP_MS:
             code = "steam_too_short"
+        elif clip.steam_open_ms is None and clip.scene_id in lid_scenes:
+            code = STEAM_NEEDS_LID_TIME
+        elif (
+            clip.steam_open_ms is not None
+            and clip.duration_ms - clip.steam_open_ms < STEAM_MIN_AFTER_OPEN_MS
+        ):
+            code = "steam_open_too_late"
         elif kept >= MAX_STEAMS:
             code = "steam_removed"
         else:
@@ -465,7 +497,29 @@ def _text_animation_rules(
     return texts, fixes
 
 
-def apply_house_rules(timeline: "Timeline", fmt: "VideoFormat") -> tuple["Timeline", list[str]]:
+def _strong_to_keep(strong: list[int], preferred: frozenset[int]) -> set[int]:
+    """Which of the strong transitions (clip indexes, in time order) stay when there are more than
+    MAX_STRONG_TRANSITIONS. Nothing preferred: the first ones in time. Otherwise the preferred ones
+    (the first MAX of them in time order) come first, and the free slots go to the other strong
+    transitions nearest to a kept one (the earlier one on a tie), so the farthest, then the later
+    one, is lowered."""
+    kept = [index for index in strong if index in preferred][:MAX_STRONG_TRANSITIONS]
+    others = [index for index in strong if index not in kept]
+    others.sort(key=lambda index: (min((abs(index - k) for k in kept), default=0), index))
+    return {*kept, *others[: MAX_STRONG_TRANSITIONS - len(kept)]}
+
+
+def apply_house_rules(
+    timeline: "Timeline",
+    fmt: "VideoFormat",
+    *,
+    opening_motion: bool = True,
+    keep_strong: frozenset[int] = frozenset(),
+    lid_scenes: frozenset[str] = frozenset(),
+    animated_scenes: frozenset[str] = frozenset(),
+    dissolve_ms: int | None = None,
+    fps: int | None = None,
+) -> tuple["Timeline", list[str]]:
     """`timeline` with the house rules applied, and the list of what changed (`code:clip_<i>`,
     clips by their index in the video track). Nothing to change: the same timeline and [].
 
@@ -480,12 +534,25 @@ def apply_house_rules(timeline: "Timeline", fmt: "VideoFormat") -> tuple["Timeli
     window. Then, in time order, the first MAX_STRONG_TRANSITIONS strong transitions stay and
     later ones become `dissolve` (or `cut` where the format has no dissolve). The last clip ends
     with a cut; a plain opening clip gets the format's first gentle motion (never a shake), unless
-    the opening hook punches. Marker and punch texts are limited first (`_text_animation_rules`).
+    the opening hook punches. `lid_scenes`: scenes whose pot the lid detector could not vouch for
+    (planning/steam_lid.py); steam there stays only with a lid moment. Marker and punch texts are
+    limited first (`_text_animation_rules`).
     A sticker that may not stay is removed in a step of its own after the big effects
     (`_sticker_rules`), steam and glass tags that may not stay in the next ones (`_steam_rules`,
     `_glass_tag_rules`). Texts drawn in the same place at the same time are trimmed
     (`text_overlap_trimmed`), then
-    short texts are lengthened last."""
+    short texts are lengthened, and last the texts are fitted to the scene changes around them
+    (`planning/text_timing.py`: a text does not come up inside a change, nor run over the cut into
+    one of `animated_scenes`, the scenes cut from an animated clip; `dissolve_ms` / `fps` are the
+    renderer's settings, the studio's defaults when not given).
+
+    `opening_motion=False` skips the gentle motion given to a plain opening clip: the editor
+    (planning/timeline_edit.py) passes it so a person who set the first clip still is not
+    overruled; the planner's own call keeps the default.
+
+    `keep_strong` (clip indexes, the editor passes the transitions the person just set): when more
+    than MAX_STRONG_TRANSITIONS strong transitions are left, these stay and the other strong ones
+    (the farthest from them first) are the ones softened, instead of the later ones in time."""
     fixes: list[str] = []
     texts, animation_fixes = _text_animation_rules(timeline.tracks.text, fmt)
     hook = _punch_hook_index(texts)
@@ -559,21 +626,25 @@ def apply_house_rules(timeline: "Timeline", fmt: "VideoFormat") -> tuple["Timeli
             kept_big_at = clip.timeline_in_ms
         clips[index] = clip
     fixes += _sticker_rules(clips, fmt)
-    fixes += _steam_rules(clips, fmt)
+    fixes += _steam_rules(clips, fmt, lid_scenes)
     fixes += _glass_tag_rules(clips, fmt, dish_names_by_clip(timeline))
-    strong = 0
-    for index, clip in enumerate(clips[:-1]):  # the last clip's transition is handled below
-        if clip.transition_out in SOFT_TRANSITIONS:
-            continue
-        strong += 1
-        if strong > MAX_STRONG_TRANSITIONS:
-            softer = "dissolve" if "dissolve" in fmt.transitions else "cut"
-            clips[index] = clip.model_copy(update={"transition_out": softer})
-            fixes.append(f"strong_transition_softened:clip_{index}")
+    # the last clip's transition is handled below
+    strong = [
+        index
+        for index, clip in enumerate(clips[:-1])
+        if clip.transition_out not in SOFT_TRANSITIONS
+    ]
+    if len(strong) > MAX_STRONG_TRANSITIONS:
+        stay = _strong_to_keep(strong, keep_strong)
+        softer = "dissolve" if "dissolve" in fmt.transitions else "cut"
+        for index in strong:
+            if index not in stay:
+                clips[index] = clips[index].model_copy(update={"transition_out": softer})
+                fixes.append(f"strong_transition_softened:clip_{index}")
     if clips and clips[-1].transition_out != "cut":
         clips[-1] = clips[-1].model_copy(update={"transition_out": "cut"})
         fixes.append(f"last_cut:clip_{len(clips) - 1}")
-    if clips:
+    if clips and opening_motion:
         first = clips[0]
         motion = _first_allowed(_MOTIONS, fmt.motions)  # never a shake or a spotlight
         if (
@@ -589,6 +660,20 @@ def apply_house_rules(timeline: "Timeline", fmt: "VideoFormat") -> tuple["Timeli
     texts, overlap_fixes = _trim_overlapping_texts(texts, fmt)
     texts, text_fixes = _lengthen_short_texts(texts, fmt, timeline.duration_ms)
     fixes += overlap_fixes + text_fixes
+    # last: it reads the clips and the texts as the rules above leave them (imported here:
+    # text_timing needs the renderer, which imports this module)
+    from vian_studio.planning.text_timing import DEFAULT_DISSOLVE_MS, DEFAULT_FPS, retime_texts
+
+    texts, timing_fixes = retime_texts(
+        clips,
+        texts,
+        fmt,
+        animated_scenes=animated_scenes,
+        end_card=timeline.end_card is True,
+        dissolve_ms=DEFAULT_DISSOLVE_MS if dissolve_ms is None else dissolve_ms,
+        fps=DEFAULT_FPS if fps is None else fps,
+    )
+    fixes += [code for code in timing_fixes if code not in fixes]
     if not fixes:
         return timeline, []
     tracks = timeline.tracks.model_copy(update={"video": clips, "text": texts})

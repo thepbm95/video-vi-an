@@ -163,3 +163,40 @@ def test_on_the_service_stores_a_normal_draft_and_records_the_version(
         versions = {run.purpose: run.prompt_version for run in session.scalars(select(AiRun)).all()}
     assert versions["timeline_build"] == f"{TIMELINE_PROMPT_VERSION}+compact"
     assert "+compact" not in versions["concept_generate"]
+
+
+# ---- the switch per provider (P6-fix): on for agy and codex, off for Claude ---------------------
+
+
+@pytest.mark.parametrize(
+    ("provider", "on"),
+    [
+        ("claude_cli", False),
+        ("claude", False),
+        ("codex_cli", True),
+        ("agy_cli", True),
+        ("fake", False),
+    ],
+)
+def test_the_compact_answer_follows_the_provider(tmp_path: Path, provider: str, on: bool) -> None:
+    answer = compact(full_story()) if on else full_story()
+    pl, client = planner(tmp_path, False, answer)  # planning_compact_answer itself stays off
+    client.provider = provider
+    pl.build_timeline(request_for("story"))
+    request = client.requests[0]
+    assert request.prompt_version.endswith("+compact") is on
+    assert (request.schema == timeline_answer_schema()) is on
+    assert pl.take_runs()[0].prompt_version.endswith("+compact") is on
+
+
+def test_a_provider_entry_beats_the_global_switch_and_other_providers_follow_it(
+    tmp_path: Path,
+) -> None:
+    settings = make_settings(
+        tmp_path, planning_compact_answer=True, planning_compact_by_provider={"codex": False}
+    )
+    for provider, on in (("codex_cli", False), ("agy_cli", True), ("claude_cli", True)):
+        client = FakeClaudeClient(compact(full_story()) if on else full_story())
+        client.provider = provider
+        ClaudePlanner(client, settings).build_timeline(request_for("story"))
+        assert client.requests[0].prompt_version.endswith("+compact") is on, provider

@@ -2,17 +2,20 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from vian_studio.api.audit import Actor
 from vian_studio.api.dependencies import AuditDep, FactoryDep, PrincipalDep, ResolverDep
 from vian_studio.api.errors import ApiError, conflict, not_found
 from vian_studio.api.routes.planning import TimelineSummary, summarize
 from vian_studio.domain.enums import ScriptStatus, TimelineValidationStatus
+from vian_studio.feedback_events.schemas import FeedbackEventIn
+from vian_studio.feedback_events.service import record_feedback_event
 from vian_studio.models import RenderJob, Script, Timeline
 from vian_studio.models.base import utcnow
 from vian_studio.planning.claim_recheck import (
@@ -180,6 +183,40 @@ def _sync_status(session: Session, timeline: Timeline) -> None:
         script.status = ScriptStatus.DRAFT
 
 
+def _record_claim_event(
+    session: Session,
+    who: Actor,
+    timeline: Timeline,
+    index: int,
+    *,
+    before: dict[str, Any] | None = None,
+    after: dict[str, Any] | None = None,
+    verdict: Literal["approve"] | None = None,
+    reason_text: str | None = None,
+    dish_name: bool = False,
+) -> None:
+    """A claim a person edited or approved, as a feedback event in the same transaction.
+    `reason_codes ["dish_name"]` marks a decision about a dish name (a name-only edit, or the
+    approval of a dish claim): the dish-name rule must not be learned from those as from wording."""
+    script = session.get(Script, timeline.script_id)
+    record_feedback_event(
+        session,
+        FeedbackEventIn(
+            source="review",
+            kind="claim_edit",
+            concept_id=script.concept_id if script is not None else None,
+            timeline_id=timeline.id,
+            target_ref=f"claim:{index}",
+            verdict=verdict,
+            reason_codes=["dish_name"] if dish_name else [],
+            reason_text=reason_text,
+            before=before,
+            after=after,
+        ),
+        who,
+    )
+
+
 @router.get("/timelines/{timeline_id}/claims", response_model=list[ClaimView])
 def list_claims(
     timeline_id: uuid.UUID, factory: FactoryDep, resolver: ResolverDep
@@ -222,6 +259,20 @@ def approve_claim(
         }
         timeline.validation_report = {**report, APPROVALS_KEY: approvals}
         _sync_status(session, timeline)
+        _record_claim_event(
+            session,
+            who,
+            timeline,
+            index,
+            verdict="approve",
+            reason_text=note,
+            after={
+                key: claim[key]
+                for key in ("text", "kind", "dish_name")
+                if claim.get(key) is not None
+            },
+            dish_name=claim.get("kind") == "dish_name",
+        )
         audit.record(
             who,
             "claim.approve",
@@ -279,6 +330,21 @@ def edit_claim(
         approvals.pop(str(index), None)
         timeline.validation_report = {**report, APPROVALS_KEY: approvals}
         _sync_status(session, timeline)
+        changed = [
+            key
+            for key, new in (("text", body.text), ("dish_name", body.dish_name))
+            if claim.get(key) != new
+        ]
+        if changed:  # an edit to the same words and name teaches nothing
+            _record_claim_event(
+                session,
+                who,
+                timeline,
+                index,
+                before={key: claim.get(key) for key in changed},
+                after={key: edited[key] for key in changed},
+                dish_name=changed == ["dish_name"],  # a name-only fix: the lessons keep it apart
+            )
         audit.record(
             who,
             "claim.edit",
@@ -333,6 +399,20 @@ def approve_concept(
                 },
             }
             _sync_status(session, timeline)
+            record_feedback_event(
+                session,
+                FeedbackEventIn(
+                    source="review",
+                    kind="concept_review",
+                    concept_id=script.concept_id,
+                    timeline_id=timeline.id,
+                    verdict="approve",
+                    reason_text=note,
+                    before={"concept_review": "needed"},
+                    after={"concept_review": "approved"},
+                ),
+                who,
+            )
             audit.record(
                 who,
                 "concept.review_approve",

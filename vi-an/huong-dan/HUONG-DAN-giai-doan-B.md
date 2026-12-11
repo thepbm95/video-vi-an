@@ -1,4 +1,4 @@
-> Lưu ý: hướng dẫn này mô tả giao diện **giai đoạn B** (màn Biên tập mới, bảng phân cảnh, Flow...). Bản mã trong gói này là bản đang chạy trước giai đoạn B nên chưa có các màn đó; khi gắn mã giai đoạn B vào thì dùng hướng dẫn này. Với bản hiện tại, xem `docs/operations.md` và README.
+> Hướng dẫn sử dụng giao diện **giai đoạn B** (màn Biên tập mới, bảng phân cảnh, hiệu ứng 3D, Flow...). Xem thêm phần bật cờ giai đoạn B trong `.env` và lệnh bảo trì kho ở `README.md`.
 
 # Hướng dẫn sử dụng Vị An Studio — giai đoạn B
 

@@ -4,6 +4,92 @@
  */
 
 export interface paths {
+    "/api/animated/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Animated Scene
+         * @description Draw one animated scene and import it as a NEW source clip labelled "Cảnh hoạt hoạ do máy
+         *     dựng" (never evidence of a dish; a job, so the request returns at once). The words are the
+         *     menu's and the restaurant's own: a template whose source is missing is refused (409
+         *     `animated_unavailable`, saying what is missing). With `concept_id` the idea's library check
+         *     runs again once the clip is indexed.
+         */
+        post: operations["sources_make_animated_scene"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animated/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Animated Templates
+         * @description The six animated scenes and which of them the studio can make right now (from the verified
+         *     menu, the restaurant's saved details and the confirmed pictures of the library).
+         */
+        get: operations["sources_animated_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animated/templates/{template}/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exclude Animated Scene
+         * @description "Bỏ cảnh này": take a scene out of a template made of library scenes (the picture
+         *     carousel); it is never drawn again until restored. One feedback event, one audit row.
+         */
+        post: operations["sources_exclude_animated_scene"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animated/templates/{template}/exclusions/{scene_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Restore Animated Scene
+         * @description Undo "Bỏ cảnh này": the scene may be drawn again.
+         */
+        delete: operations["sources_restore_animated_scene"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -117,6 +203,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/concepts/{concept_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Storyboard
+         * @description "OK, chuyển sang biên tập": staff approve the storyboard and the script (timeline) is
+         *     planned from it. One script job per idea: a second click gets the same job back.
+         */
+        post: operations["storyboard_approve_storyboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Coverage
+         * @description What the library covers of an idea's shots (also for an idea that has no storyboard yet).
+         */
+        get: operations["coverage_get_coverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/coverage-resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Coverage
+         * @description Staff choose how the missing shots get filled: upload (the shots to shoot or load come
+         *     back), animated, flow (a waiting flag; Flow only after `confirm_cost`, and then a package for
+         *     each shot of `flow_jobs`, see `api/routes/flow.py`) or edit_idea. The choice is kept in the
+         *     coverage and written as a `coverage_choice` feedback event.
+         */
+        post: operations["coverage_resolve_coverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/flow-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Flow Jobs */
+        get: operations["flow_list_flow_jobs"];
+        put?: never;
+        /**
+         * Create Flow Job
+         * @description Prepare the Flow package for one missing shot of an idea: its prompt, its two real frames,
+         *     the cost. Only after staff agreed to the cost (`confirm_cost`); otherwise nothing is made.
+         */
+        post: operations["flow_create_flow_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/flow-jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Flow Job
+         * @description "Bỏ qua": staff will not run this package. The folder stays (nothing is deleted).
+         */
+        post: operations["flow_cancel_flow_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/flow-jobs/{job_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Flow Clip
+         * @description The clip the owner saved from Flow for a waiting package, as the raw request body
+         *     (`Content-Type: video/mp4`...). The worker imports it as a NEW source clip: sound cut, marked
+         *     "Cảnh do AI tạo" (never evidence of a dish), the package becomes `imported`, and the idea's
+         *     library check runs again once the clip is indexed.
+         */
+        post: operations["flow_import_flow_clip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Coverage
+         * @description Look for the idea's shots in the library again (after clips were added): no AI, the same
+         *     check as when the idea was made, inside the clips the idea was planned in. A choice made for
+         *     the missing shots stays while some are still missing.
+         */
+        post: operations["coverage_recheck_coverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/revise-idea": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revise Idea
+         * @description "Sửa ý tưởng" before there is a storyboard (the library lacked scenes, or none was asked
+         *     for yet): the AI rewrites THIS idea from staff's note (same idea, no new one; an idea the owner
+         *     typed is completed again and its shots are looked for in the library again). The route only
+         *     checks, writes the note as a feedback event (`sent`, closed by the job) and queues the job;
+         *     the idea changes when the AI has answered.
+         */
+        post: operations["storyboard_revise_idea"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/concepts/{concept_id}/script": {
         parameters: {
             query?: never;
@@ -129,8 +390,101 @@ export interface paths {
         /**
          * Script Concept
          * @description Queue the script of an idea that was proposed but never scripted (one Claude call).
+         *     An idea left SCRIPTING with no job queued or running (its job died before it could put the
+         *     idea back) is put back first, so it can be scripted again.
          */
         post: operations["planning_script_concept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/storyboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Storyboard
+         * @description The storyboard of an idea with the picture of every shot and what the library covers.
+         */
+        get: operations["storyboard_get_storyboard"];
+        put?: never;
+        /**
+         * Create Storyboard
+         * @description Plan the storyboard of an idea that was proposed without one (one AI call, no timeline).
+         */
+        post: operations["storyboard_create_storyboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/storyboard-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Storyboard Review
+         * @description Save staff's marks (Hợp / Đổi, reason chips, a note per shot and a general note). Each
+         *     changed mark is also a `shot_verdict` feedback event (the note a `storyboard_note`), written
+         *     in the same transaction.
+         */
+        put: operations["storyboard_put_storyboard_review"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/storyboard/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revise Storyboard
+         * @description "Gửi AI chỉnh ý tưởng": the AI redoes the storyboard (no timeline) from staff's marks. The
+         *     unsent marks become one batch of feedback events.
+         */
+        post: operations["storyboard_revise_storyboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts/{concept_id}/storyboard/suggestions/{shot_index}/{suggestion_index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Suggestion Use
+         * @description Keep staff's "Dùng" / "Bỏ qua" on a 3D or Flow suggestion of a shot (`used` in the stored
+         *     board) and write it as an `ai_suggestion` feedback event (`hop` = used, `bo` = skipped, with
+         *     the state before and after). The same decision again writes no second event. Using a Flow
+         *     suggestion is only a mark of intent: no Flow package is made here (that is a separate route
+         *     that asks for the cost to be confirmed).
+         */
+        put: operations["storyboard_put_suggestion_use"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -272,6 +626,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/feedback-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Feedback Events
+         * @description Read-only: the structured feedback of the project, oldest first (the newest `limit` that
+         *     match). Filter by script (`timeline_id`), kind (repeatable) and `since`.
+         */
+        get: operations["feedback_get_feedback_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/feedback/{feedback_id}/retire": {
         parameters: {
             query?: never;
@@ -287,6 +662,66 @@ export interface paths {
          *     already retired lesson changes nothing and writes no second audit row.
          */
         post: operations["feedback_retire_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flow/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Flow Options
+         * @description The situations a Flow prompt can follow, the cost and the steps the owner does by hand.
+         */
+        get: operations["flow_flow_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/formats/{format_id}/animations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Format Animations
+         * @description How a text may appear in a video format, named: "none" first, then the catalogue order.
+         */
+        get: operations["timeline-edit_format_animations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/formats/{format_id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Format Transitions
+         * @description The transitions a video format uses, named, in the order of the catalogue.
+         */
+        get: operations["timeline-edit_format_transitions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -338,6 +773,10 @@ export interface paths {
          * Job Counts
          * @description Jobs per kind and status in one grouped query. Every requested kind (all kinds when none is
          *     given) is present, with 0 for statuses that have no rows. Declared before `/jobs/{job_id}`.
+         *
+         *     `failed_clips` (source_import only, one extra count) is the number of clips whose
+         *     `import_status` is failed now. A retry that succeeded has moved its clip off "failed", so it is
+         *     no longer counted, while `failed` (jobs) keeps every failed attempt.
          */
         get: operations["jobs_job_counts"];
         put?: never;
@@ -753,6 +1192,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/ai/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Health
+         * @description Is the AI tool there, which version, logged in? `provider` defaults to the one in force.
+         *     Runs the adapter's `healthcheck()` (version / login only), in the request's worker thread.
+         */
+        get: operations["settings_get_ai_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/validate": {
         parameters: {
             query?: never;
@@ -899,6 +1359,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timelines/{timeline_id}/ai-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get 3D Suggestions
+         * @description What was proposed for this video so far (nothing is asked here).
+         */
+        get: operations["ai-suggestions_get_3d_suggestions"];
+        put?: never;
+        /**
+         * Ask 3D Suggestions
+         * @description Ask the AI where 3D would suit this approved video (one call; at most three proposals).
+         *     Asked once: a second call returns the stored ones, unless `refresh` asks again and none was
+         *     decided yet. 409: not approved, 3D switched off, or `refresh` over decided proposals.
+         */
+        post: operations["ai-suggestions_ask_3d_suggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/ai-suggestions/{index}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept 3D Suggestion
+         * @description Dùng: write the effect on a copy of the approved video (a new draft to render and approve
+         *     again) and keep the decision as one `ai_suggestion` event.
+         */
+        post: operations["ai-suggestions_accept_3d_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/ai-suggestions/{index}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject 3D Suggestion
+         * @description Bỏ qua: only the decision is kept (one `ai_suggestion` event); the video is not changed.
+         */
+        post: operations["ai-suggestions_reject_3d_suggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/timelines/{timeline_id}/archive": {
         parameters: {
             query?: never;
@@ -1020,6 +1547,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timelines/{timeline_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Timeline Diff
+         * @description What the AI changed in this script compared with the one it rewrote or made again.
+         */
+        get: operations["timeline-edit_timeline_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Timeline
+         * @description Apply `body.ops` in order; save the normalised script, or nothing.
+         */
+        patch: operations["timeline-edit_edit_timeline"];
+        trace?: never;
+    };
     "/api/timelines/{timeline_id}/featured": {
         parameters: {
             query?: never;
@@ -1061,6 +1628,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timelines/{timeline_id}/flow-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Timeline Flow Jobs
+         * @description The Flow packages made for places in this script.
+         */
+        get: operations["flow_list_timeline_flow_jobs"];
+        put?: never;
+        /**
+         * Create Timeline Flow Job
+         * @description Prepare the Flow package for a PLACE in a script (`insert_at`): the prompt, the real pictures
+         *     of the scenes on both sides, the cost. Only after staff agreed to the cost (`confirm_cost`);
+         *     otherwise nothing is made. One waiting package per place. When the clip comes back
+         *     (`.../flow-jobs/{id}/import`) and is indexed it is put in the video at that place.
+         */
+        post: operations["flow_create_timeline_flow_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/timelines/{timeline_id}/lineage": {
         parameters: {
             query?: never;
@@ -1075,6 +1669,97 @@ export interface paths {
         get: operations["planning_get_lineage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/overlay-layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Overlay Layout
+         * @description The box the server draws a text in (and why one does not fit) for a text and a place, so
+         *     the editor can show exactly what the render will do. Saves nothing.
+         */
+        post: operations["timeline-edit_overlay_layout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/overlays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Overlays
+         * @description Move, scale or turn texts and effects, change the look of a text, the font pack and the
+         *     checklist corner. Saved only when the planning schema, the safe zone and the minimum text size
+         *     accept the whole request; the version of the script (`updated_at`) must still be the one the
+         *     person edited.
+         */
+        patch: operations["timeline-edit_edit_overlays"];
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/revise-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revise Batch
+         * @description The "Gửi AI sửa tất cả" send: queue ONE rewrite of the script (the old version stays) that
+         *     carries everything the person marked, and record each item as a feedback event (status
+         *     `sent`, one batch id) in the same transaction. Refused while an earlier rewrite of this
+         *     script is queued or running.
+         */
+        post: operations["timeline-edit_revise_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timelines/{timeline_id}/script-approved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Script
+         * @description The owner approves this script (its text and scenes), which lets 3D be proposed for it
+         *     before any render is approved. The mark (`script_approved`: who, when) lives in the
+         *     timeline's own `validation_report`, because a script is one timeline: a redo or a revision
+         *     is another timeline and starts unapproved. Done once: asking again changes nothing and writes
+         *     no second event. 409 while the script still has something to settle (not valid).
+         */
+        post: operations["ai-suggestions_approve_script"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1242,6 +1927,223 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddTextOp */
+        AddTextOp: {
+            /**
+             * Animation
+             * @default none
+             * @enum {string}
+             */
+            animation: "none" | "pop" | "fade" | "typewriter" | "highlight" | "wave" | "bounce" | "slide_in" | "shake_text" | "color_shift" | "karaoke" | "slam" | "marker" | "punch";
+            /** End Ms */
+            end_ms: number;
+            /** Highlight Text */
+            highlight_text?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_text";
+            /** Position */
+            position?: ("top" | "middle" | "bottom") | null;
+            /** Start Ms */
+            start_ms: number;
+            /**
+             * Style
+             * @default body
+             * @enum {string}
+             */
+            style: "body" | "cta";
+            /** Text */
+            text: string;
+        };
+        /**
+         * AiHealthOut
+         * @description What the "Kiểm tra kết nối" button shows. A health check never spends a model call.
+         */
+        AiHealthOut: {
+            /** Detail */
+            detail: string;
+            /** Experimental */
+            experimental: boolean;
+            /** Label */
+            label: string;
+            /** Note */
+            note?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Provider */
+            provider: string;
+            /** Supports Images */
+            supports_images: boolean;
+            /** Version */
+            version?: string | null;
+        };
+        /** AnimatedCandidateOut */
+        AnimatedCandidateOut: {
+            /** Dish */
+            dish: string;
+            /** Excluded */
+            excluded: boolean;
+            /**
+             * Scene Id
+             * Format: uuid
+             */
+            scene_id: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+        };
+        /** AnimatedExclusionIn */
+        AnimatedExclusionIn: {
+            /**
+             * Scene Id
+             * Format: uuid
+             */
+            scene_id: string;
+        };
+        /** AnimatedExclusionOut */
+        AnimatedExclusionOut: {
+            /** Changed */
+            changed: boolean;
+            /** Excluded */
+            excluded: boolean;
+            /** Excluded Scenes */
+            excluded_scenes: string[];
+            /**
+             * Scene Id
+             * Format: uuid
+             */
+            scene_id: string;
+            /** Template */
+            template: string;
+        };
+        /** AnimatedOptionsOut */
+        AnimatedOptionsOut: {
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Label */
+            label: string;
+            /** Seconds */
+            seconds: number[];
+            /** Templates */
+            templates: components["schemas"]["AnimatedTemplateOut"][];
+        };
+        /** AnimatedSceneIn */
+        AnimatedSceneIn: {
+            /** Board Shot Index */
+            board_shot_index?: number | null;
+            /** Concept Id */
+            concept_id?: string | null;
+            /** Dish */
+            dish?: string | null;
+            /**
+             * Seconds
+             * @default 3
+             * @enum {integer}
+             */
+            seconds: 2 | 3 | 5;
+            /** Shot Index */
+            shot_index?: number | null;
+            template: components["schemas"]["AnimatedTemplate"];
+        };
+        /**
+         * AnimatedTemplate
+         * @enum {string}
+         */
+        AnimatedTemplate: "dish_title" | "logo3d" | "dish_carousel" | "price_card" | "place_card" | "intro_card";
+        /** AnimatedTemplateOut */
+        AnimatedTemplateOut: {
+            /** Available */
+            available: boolean;
+            /** Candidates */
+            candidates?: components["schemas"]["AnimatedCandidateOut"][];
+            /** Dishes */
+            dishes?: string[];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Needs Dish */
+            needs_dish: boolean;
+            /** Note */
+            note: string;
+            /** Reason */
+            reason?: string | null;
+            /** Warning */
+            warning?: string | null;
+        };
+        /** AnimationOption */
+        AnimationOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "none" | "pop" | "fade" | "typewriter" | "highlight" | "wave" | "bounce" | "slide_in" | "shake_text" | "color_shift" | "karaoke" | "slam" | "marker" | "punch";
+            /** Label */
+            label: string;
+        };
+        /**
+         * Annotation
+         * @description A ring or an arrow drawn over a clip by code (rendering/annotations.py), by staff in the
+         *     editor, never asked of the LLM. A ring is an ellipse of width = height x `aspect` centred at
+         *     `placement` (its scale and turn apply); an arrow runs from the edge of the text box `text_ref`
+         *     to `target` (both then needed) or, without a text, points down from `placement`, turned by
+         *     its rotation. `start_ms` and `end_ms` are on the clip's own clock (None = the whole clip).
+         */
+        Annotation: {
+            /**
+             * Aspect
+             * @default 1
+             */
+            aspect: number;
+            /** Color */
+            color?: ("vi_an_brown" | "earth_brown" | "earth_orange" | "beige") | null;
+            /**
+             * Draw On
+             * @default true
+             */
+            draw_on: boolean;
+            /** End Ms */
+            end_ms?: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ring" | "arrow";
+            placement: components["schemas"]["Placement"];
+            /** Start Ms */
+            start_ms?: number | null;
+            target?: components["schemas"]["Focus"] | null;
+            /** Text Ref */
+            text_ref?: number | null;
+        };
+        /**
+         * Bounds
+         * @description The smallest upright box around a block once it is turned.
+         */
+        Bounds: {
+            /** Bottom */
+            bottom: number;
+            /** Left */
+            left: number;
+            /** Right */
+            right: number;
+            /** Top */
+            top: number;
+        };
+        /** Box */
+        Box: {
+            /** Height */
+            height: number;
+            /** Left */
+            left: number;
+            /** Top */
+            top: number;
+            /** Width */
+            width: number;
+        };
         /** Branch */
         Branch: {
             /** Address */
@@ -1254,6 +2156,21 @@ export interface components {
          * @enum {string}
          */
         BrandSnapshotStatus: "staged" | "approved" | "rejected" | "superseded";
+        /**
+         * ClaimChangeOut
+         * @description What the edit did to the dish confirmations of the script.
+         */
+        ClaimChangeOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "added" | "not_added" | "removed" | "trimmed";
+            /** Dish Name */
+            dish_name?: string | null;
+            /** Message */
+            message: string;
+        };
         /** ClaimView */
         ClaimView: {
             /** Approval Note */
@@ -1285,6 +2202,33 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * ClipAnnotationsPatch
+         * @description The rings and arrows of one clip, replaced as a whole (at most two); an empty list takes
+         *     them all away.
+         */
+        ClipAnnotationsPatch: {
+            /** Annotations */
+            annotations: components["schemas"]["Annotation"][];
+            /** Clip Index */
+            clip_index: number;
+        };
+        /**
+         * ClipPlacementsPatch
+         * @description Where the effects of one clip sit (a slot set to null goes back to the renderer's own) and
+         *     when its lid comes off. `steam_open_ms` is ms from the start of the clip, 0 up to its length;
+         *     null takes it away. A field that is left out stays.
+         */
+        ClipPlacementsPatch: {
+            /** Clip Index */
+            clip_index: number;
+            /** Placements */
+            placements?: {
+                [key: string]: components["schemas"]["Placement"] | null;
+            } | null;
+            /** Steam Open Ms */
+            steam_open_ms?: number | null;
+        };
         /** ConceptApproveIn */
         ConceptApproveIn: {
             /** Note */
@@ -1292,11 +2236,19 @@ export interface components {
         };
         /** ConceptOut */
         ConceptOut: {
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Coverage Missing */
+            coverage_missing?: number | null;
+            /** Coverage Ok */
+            coverage_ok?: boolean | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
             /** Format */
             format?: ("story" | "top3" | "slow_closeup" | "kitchen" | "guest_pov" | "space" | "fast_montage") | null;
             /**
@@ -1307,6 +2259,8 @@ export interface components {
             pillar: components["schemas"]["ContentPillar"];
             /** Score */
             score?: number | null;
+            /** Shot Count */
+            shot_count?: number | null;
             status: components["schemas"]["ConceptStatus"];
             /** Summary */
             summary: string;
@@ -1321,6 +2275,130 @@ export interface components {
          * @enum {string}
          */
         ContentPillar: "food_craving" | "brand_story" | "trend";
+        /**
+         * CoverageChoiceOut
+         * @description The way staff picked for the missing shots; kept while shots are still missing.
+         */
+        CoverageChoiceOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upload" | "animated" | "flow" | "edit_idea";
+            /** At */
+            at?: string | null;
+            /** By */
+            by?: string | null;
+            /**
+             * Cost Confirmed
+             * @default false
+             */
+            cost_confirmed: boolean;
+            /**
+             * Shots
+             * @default []
+             */
+            shots: number[];
+        };
+        /**
+         * CoverageOfferOut
+         * @description One of the four ways to answer a missing shot, in words staff read. Never an AI filling
+         *     the gap: a clip is shot, made as an animation or by Flow and imported, or the idea changes.
+         */
+        CoverageOfferOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upload" | "animated" | "flow" | "edit_idea";
+            /** Label */
+            label: string;
+            /**
+             * Needs Confirm
+             * @default false
+             */
+            needs_confirm: boolean;
+            /** Note */
+            note: string;
+        };
+        /** CoverageResolutionIn */
+        CoverageResolutionIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upload" | "animated" | "flow" | "edit_idea";
+            /**
+             * Confirm Cost
+             * @default false
+             */
+            confirm_cost: boolean;
+            /** Flow Jobs */
+            flow_jobs?: components["schemas"]["FlowShotIn"][];
+        };
+        /** CoverageResolutionOut */
+        CoverageResolutionOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upload" | "animated" | "flow" | "edit_idea";
+            /**
+             * Concept Id
+             * Format: uuid
+             */
+            concept_id: string;
+            coverage: components["schemas"]["StoryboardCoverageOut"];
+            /** Flow Jobs */
+            flow_jobs?: components["schemas"]["FlowJob"][];
+            /** Has Storyboard */
+            has_storyboard: boolean;
+            /** Idea Hint */
+            idea_hint?: string | null;
+            /** Message */
+            message: string;
+            /** Shots */
+            shots: components["schemas"]["MissingShotRefOut"][];
+            status: components["schemas"]["ConceptStatus"];
+            /** Waiting */
+            waiting: boolean;
+        };
+        /**
+         * CoverageStateOut
+         * @description The library check of one idea, with where the idea stands.
+         */
+        CoverageStateOut: {
+            /**
+             * Concept Id
+             * Format: uuid
+             */
+            concept_id: string;
+            coverage: components["schemas"]["StoryboardCoverageOut"];
+            /** Has Storyboard */
+            has_storyboard: boolean;
+            status: components["schemas"]["ConceptStatus"];
+        };
+        /** CoveredShotOut */
+        CoveredShotOut: {
+            /** Description */
+            description: string;
+            /** Notice */
+            notice?: string | null;
+            /** Scene Id */
+            scene_id: string;
+            /** Score */
+            score: number;
+            /** Shot Index */
+            shot_index: number;
+            /** Shot Query */
+            shot_query: string;
+            /**
+             * Status
+             * @default covered
+             * @enum {string}
+             */
+            status: "covered" | "covered_with_notice";
+        };
         /** DecisionIn */
         DecisionIn: {
             /** Notes */
@@ -1353,6 +2431,10 @@ export interface components {
             /** Caption */
             caption?: string | null;
             label?: components["schemas"]["DishLabelOut"] | null;
+            /** Origin */
+            origin?: string | null;
+            /** Origin Label */
+            origin_label?: string | null;
             /** Sample Frames */
             sample_frames: components["schemas"]["DishFrameOut"][];
             /** Scene Count */
@@ -1462,6 +2544,8 @@ export interface components {
         };
         /** DishLabelSummary */
         DishLabelSummary: {
+            /** Ai Clips */
+            ai_clips: number;
             /** Clips Done */
             clips_done: number;
             /** Clips Partial */
@@ -1535,6 +2619,20 @@ export interface components {
             /** Sources */
             sources: string[];
         };
+        /**
+         * EditFix
+         * @description Something the house rules changed after the edit, in words staff read.
+         */
+        EditFix: {
+            /** Clip Index */
+            clip_index?: number | null;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Text Index */
+            text_index?: number | null;
+        };
         /** EditIn */
         EditIn: {
             /** Dish Name */
@@ -1550,6 +2648,42 @@ export interface components {
             hook?: string | null;
             /** Voiceover Script */
             voiceover_script?: string | null;
+        };
+        /** EffectChange */
+        EffectChange: {
+            /** After */
+            after?: unknown;
+            /** Before */
+            before?: unknown;
+            /** Field */
+            field: string;
+            /** Field Label */
+            field_label: string;
+            /** Message */
+            message: string;
+            /** New Index */
+            new_index: number;
+            /** Old Index */
+            old_index: number;
+            /** Scene Id */
+            scene_id: string;
+        };
+        /**
+         * EventRef
+         * @description A feedback event a request wrote: its id (an undo points at it), its kind, and the position
+         *     of its change in the request: `ops` of the edit; `texts`, then `clips`, of the overlays patch.
+         *     None for a setting that is not in one of those lists (the font pack, the checklist corner).
+         */
+        EventRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Op Index */
+            op_index?: number | null;
         };
         /**
          * EvidenceStatus
@@ -1568,6 +2702,71 @@ export interface components {
          * @enum {string}
          */
         FeedbackEffect: "relabel" | "demote";
+        /**
+         * FeedbackEventOut
+         * @description A stored event. `source`, `kind` and `status` are plain strings here, so an old row with a
+         *     value this version no longer lists is still readable.
+         */
+        FeedbackEventOut: {
+            /** Actor Id */
+            actor_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /** After */
+            after?: {
+                [key: string]: unknown;
+            } | null;
+            /** At Ms */
+            at_ms?: number | null;
+            /** Batch Id */
+            batch_id?: string | null;
+            /** Before */
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            /** Clip Index */
+            clip_index?: number | null;
+            /** Concept Id */
+            concept_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Lesson Id */
+            lesson_id?: string | null;
+            /** Project Id */
+            project_id: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Reason Text */
+            reason_text?: string | null;
+            /** Render Id */
+            render_id?: string | null;
+            /** Result Timeline Id */
+            result_timeline_id?: string | null;
+            /** Scene Ref */
+            scene_ref?: string | null;
+            /** Shot Index */
+            shot_index?: number | null;
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+            /** Target Ref */
+            target_ref?: string | null;
+            /** Timeline Id */
+            timeline_id?: string | null;
+            /** Verdict */
+            verdict?: string | null;
+        };
         /** FeedbackIn */
         FeedbackIn: {
             /**
@@ -1669,8 +2868,239 @@ export interface components {
             /** Wrong Dish */
             wrong_dish?: string | null;
         };
+        /** FieldChange */
+        FieldChange: {
+            /** After */
+            after?: string | null;
+            /** Before */
+            before?: string | null;
+            /** Field */
+            field: string;
+            /** Field Label */
+            field_label: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * FlowFrame
+         * @description One real picture: the n-th keyframe (1-based) of a scene in the library, and the file it
+         *     was copied to inside the package.
+         */
+        FlowFrame: {
+            /** File */
+            file?: string | null;
+            /** Keyframe */
+            keyframe: number;
+            /**
+             * Scene Id
+             * Format: uuid
+             */
+            scene_id: string;
+        };
+        /**
+         * FlowJob
+         * @description The package, as stored in `Concept.data["flow_jobs"]` and written to `spec.json`.
+         */
+        FlowJob: {
+            /**
+             * Aspect Ratio
+             * @default 9:16
+             */
+            aspect_ratio: string;
+            /**
+             * Balance
+             * @default Thiếu ở nguồn
+             */
+            balance: string;
+            /**
+             * Concept Id
+             * Format: uuid
+             */
+            concept_id: string;
+            /** Cost Confirmed */
+            cost_confirmed: boolean;
+            /**
+             * Cost Credits
+             * @default 10
+             */
+            cost_credits: number;
+            /**
+             * Cost Label
+             * @default 10 lượt mỗi lần tạo
+             */
+            cost_label: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Dish */
+            dish?: string | null;
+            end: components["schemas"]["FlowFrame"];
+            /** Folder */
+            folder?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Insert At */
+            insert_at?: number | null;
+            /** Inserted */
+            inserted?: string[] | null;
+            /**
+             * Model
+             * @default Veo 3.1 - Lite
+             */
+            model: string;
+            /** Owner Steps */
+            owner_steps?: string[];
+            /** Prompt */
+            prompt: string;
+            /** Prompt Seconds */
+            prompt_seconds: number;
+            /** Shot Description */
+            shot_description: string;
+            /** Shot Index */
+            shot_index: number;
+            /** Situation */
+            situation: string;
+            /** Situation Label */
+            situation_label: string;
+            /** Source Id */
+            source_id?: string | null;
+            start: components["schemas"]["FlowFrame"];
+            /**
+             * Status
+             * @default waiting_owner
+             * @enum {string}
+             */
+            status: "waiting_owner" | "imported" | "cancelled";
+            /** Timeline Id */
+            timeline_id?: string | null;
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** FlowJobIn */
+        FlowJobIn: {
+            /**
+             * Confirm Cost
+             * @default false
+             */
+            confirm_cost: boolean;
+            /** Dish */
+            dish?: string | null;
+            end: components["schemas"]["FrameIn"];
+            /** Shot Index */
+            shot_index: number;
+            /** Situation */
+            situation: string;
+            start: components["schemas"]["FrameIn"];
+        };
+        /** FlowJobsOut */
+        FlowJobsOut: {
+            /**
+             * Concept Id
+             * Format: uuid
+             */
+            concept_id: string;
+            /** Jobs */
+            jobs: components["schemas"]["FlowJob"][];
+        };
+        /**
+         * FlowOptionsOut
+         * @description What staff pick from, and what Flow costs (the balance is not readable from Flow).
+         */
+        FlowOptionsOut: {
+            /** Balance */
+            balance: string;
+            /** Cost Credits */
+            cost_credits: number;
+            /** Cost Label */
+            cost_label: string;
+            /** Owner Steps */
+            owner_steps: string[];
+            /** Situations */
+            situations: components["schemas"]["FlowSituationOut"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
+         * FlowShotIn
+         * @description What staff choose for ONE missing shot (the agreement to the cost is given once, apart).
+         */
+        FlowShotIn: {
+            /** Dish */
+            dish?: string | null;
+            end: components["schemas"]["FrameIn"];
+            /** Shot Index */
+            shot_index: number;
+            /** Situation */
+            situation: string;
+            start: components["schemas"]["FrameIn"];
+        };
+        /** FlowSituationOut */
+        FlowSituationOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Risk */
+            risk: string;
+            /** Seconds */
+            seconds: number;
+            /** Use When */
+            use_when: string;
+        };
+        /**
+         * Focus
+         * @description Where a spotlight keeps the light: 0-1 of the frame width/height.
+         */
+        Focus: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** FormatAnimationsOut */
+        FormatAnimationsOut: {
+            /** Animations */
+            animations: components["schemas"]["AnimationOption"][];
+            /** Format */
+            format: string;
+            /** Name */
+            name: string;
+        };
+        /** FormatTransitionsOut */
+        FormatTransitionsOut: {
+            /** Format */
+            format: string;
+            /** Max Strong */
+            max_strong: number;
+            /** Name */
+            name: string;
+            /** Transitions */
+            transitions: components["schemas"]["TransitionOption"][];
+        };
+        /** FrameIn */
+        FrameIn: {
+            /** Keyframe */
+            keyframe?: number | null;
+            /**
+             * Scene Id
+             * Format: uuid
+             */
+            scene_id: string;
+        };
         /** GenerateIn */
         GenerateIn: {
+            /**
+             * Auto Script
+             * @default true
+             */
+            auto_script: boolean;
             /** Campaign Note */
             campaign_note?: string | null;
             /**
@@ -1685,6 +3115,8 @@ export interface components {
             /** Source Caption Prefix */
             source_caption_prefix?: string | null;
             source_scope?: components["schemas"]["SourceScopeIn"] | null;
+            /** User Idea */
+            user_idea?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1699,6 +3131,29 @@ export interface components {
             title?: string | null;
             /** Upload Id */
             upload_id: string;
+        };
+        /**
+         * InsertSceneOp
+         * @description Put a scene of the library (Kho) in the video at position `index` (0 = first).
+         */
+        InsertSceneOp: {
+            /** Dish Name */
+            dish_name?: string | null;
+            /** Index */
+            index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "insert_scene";
+            /** Scene Id */
+            scene_id: string;
+            /** Source In Ms */
+            source_in_ms?: number | null;
+            /** Source Out Ms */
+            source_out_ms?: number | null;
+            /** Transition Out */
+            transition_out?: ("cut" | "match_cut" | "dissolve" | "fade_black" | "slide" | "zoom" | "slide_right" | "slide_up" | "slide_down" | "wipe_left" | "wipe_right" | "circle_open" | "circle_close" | "fade_white" | "blur" | "radial" | "pixelize" | "whip" | "zoom_through" | "flash_hit" | "spin" | "cube_flip" | "light_leak" | "lens_warp" | "split_curtain") | null;
         };
         /**
          * JobKind
@@ -1729,6 +3184,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Error Code */
+            error_code?: string | null;
             /** Finished At */
             finished_at?: string | null;
             /**
@@ -1748,6 +3205,8 @@ export interface components {
             /** Started At */
             started_at?: string | null;
             status: components["schemas"]["JobStatus"];
+            /** Wait Reason */
+            wait_reason?: string | null;
             /** Waiting Until */
             waiting_until?: string | null;
         };
@@ -1777,6 +3236,8 @@ export interface components {
              * @default 0
              */
             failed: number;
+            /** Failed Clips */
+            failed_clips?: number | null;
             /**
              * Queued
              * @default 0
@@ -1792,6 +3253,29 @@ export interface components {
              * @default 0
              */
             succeeded: number;
+        };
+        /** LayoutProblemOut */
+        LayoutProblemOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * LayoutQuery
+         * @description A block of text to lay out: a stored text (`overlay_index`, the other fields then replace
+         *     what it has) or a free one (`text` and `style` are both needed).
+         */
+        LayoutQuery: {
+            /** Overlay Index */
+            overlay_index?: number | null;
+            placement?: components["schemas"]["Placement"] | null;
+            /** Position */
+            position?: ("top" | "middle" | "bottom") | null;
+            /** Style */
+            style?: string | null;
+            /** Text */
+            text?: string | null;
         };
         /** Lineage */
         Lineage: {
@@ -1861,6 +3345,11 @@ export interface components {
             /** End Ms */
             end_ms: number;
             /**
+             * Has Source Text
+             * @default false
+             */
+            has_source_text: boolean;
+            /**
              * Id
              * Format: uuid
              */
@@ -1902,6 +3391,18 @@ export interface components {
             /** Display Name */
             display_name: string;
         };
+        /**
+         * MarkIn
+         * @description A note at a second of the video. `clip_index` is found from the second when left out.
+         */
+        MarkIn: {
+            /** At Ms */
+            at_ms: number;
+            /** Clip Index */
+            clip_index?: number | null;
+            /** Text */
+            text: string;
+        };
         /** MenuItemOut */
         MenuItemOut: {
             /** Aliases */
@@ -1916,6 +3417,42 @@ export interface components {
              */
             id: string;
             status: components["schemas"]["EvidenceStatus"];
+        };
+        /** MissingShotOut */
+        MissingShotOut: {
+            /** Best Keyframe Url */
+            best_keyframe_url?: string | null;
+            /** Best Scene Id */
+            best_scene_id?: string | null;
+            /** Best Score */
+            best_score?: number | null;
+            /** Description */
+            description: string;
+            /** Reason */
+            reason: string;
+            /** Shot Index */
+            shot_index: number;
+            /** Shot Query */
+            shot_query: string;
+        };
+        /** MissingShotRefOut */
+        MissingShotRefOut: {
+            /** Description */
+            description: string;
+            /** Shot Index */
+            shot_index: number;
+        };
+        /** MoveSceneOp */
+        MoveSceneOp: {
+            /** From Index */
+            from_index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "move_scene";
+            /** To Index */
+            to_index: number;
         };
         /**
          * MusicAssetStatus
@@ -1950,6 +3487,147 @@ export interface components {
              * @default true
              */
             ok: boolean;
+        };
+        /**
+         * OverlayLayoutClip
+         * @description What the editor needs to know about the steam of one clip (R1e).
+         */
+        OverlayLayoutClip: {
+            /** Clip Index */
+            clip_index: number;
+            /** Steam */
+            steam: boolean;
+            /** Steam Needs Lid Time */
+            steam_needs_lid_time: boolean;
+            /** Steam Open Ms */
+            steam_open_ms: number | null;
+        };
+        /** OverlayLayoutIn */
+        OverlayLayoutIn: {
+            /** Items */
+            items: components["schemas"]["LayoutQuery"][];
+        };
+        /** OverlayLayoutItem */
+        OverlayLayoutItem: {
+            bounds: components["schemas"]["Bounds"];
+            box: components["schemas"]["Box"];
+            center: components["schemas"]["Point"];
+            /** Fits */
+            fits: boolean;
+            /** Font Size */
+            font_size: number;
+            /** Lines */
+            lines: string[];
+            /** Min Font Size */
+            min_font_size: number;
+            /** Overlay Index */
+            overlay_index: number | null;
+            /** Problems */
+            problems: components["schemas"]["LayoutProblemOut"][];
+            /** Rotation */
+            rotation: number;
+            /** Source Text */
+            source_text?: components["schemas"]["Box"][];
+            /** Style */
+            style: string;
+            /** Warnings */
+            warnings?: components["schemas"]["LayoutProblemOut"][];
+        };
+        /** OverlayLayoutOut */
+        OverlayLayoutOut: {
+            /** Clips */
+            clips?: components["schemas"]["OverlayLayoutClip"][];
+            /** Frame */
+            frame: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["OverlayLayoutItem"][];
+            safe_zone: components["schemas"]["Bounds"];
+        };
+        /**
+         * OverlayPatchOut
+         * @description The script as saved, and what the change cost.
+         */
+        OverlayPatchOut: {
+            /** Event Ids */
+            event_ids: components["schemas"]["EventRef"][];
+            /** Events */
+            events: number;
+            /** Invalidated Renders */
+            invalidated_renders: string[];
+            timeline: components["schemas"]["TimelineDetail"];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** OverlaysPatchIn */
+        OverlaysPatchIn: {
+            /** Annotations */
+            annotations?: components["schemas"]["ClipAnnotationsPatch"][];
+            checklist_at?: components["schemas"]["Placement"] | null;
+            /** Clips */
+            clips?: components["schemas"]["ClipPlacementsPatch"][];
+            /** Font Pack */
+            font_pack?: ("vi_an" | "p1" | "p2" | "p3" | "p4" | "p5" | "p6" | "p7" | "p8" | "p9") | null;
+            /** Reason Codes */
+            reason_codes?: string[];
+            /** Reason Text */
+            reason_text?: string | null;
+            /** Texts */
+            texts?: components["schemas"]["TextPatch"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * Placement
+         * @description Where something is drawn: its centre (0-1 of the frame width and height), its scale and its
+         *     turn in degrees. Set by staff in the editor or by code, never asked of the LLM.
+         */
+        Placement: {
+            /**
+             * Rotation
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Scale
+             * @default 1
+             */
+            scale: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** Point */
+        Point: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** RemoveSceneOp */
+        RemoveSceneOp: {
+            /** Clip Index */
+            clip_index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "remove_scene";
+        };
+        /** RemoveTextOp */
+        RemoveTextOp: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "remove_text";
+            /** Text Index */
+            text_index: number;
         };
         /** RenderIn */
         RenderIn: {
@@ -2008,6 +3686,23 @@ export interface components {
             updated_at?: string | null;
             /** Updated By */
             updated_by?: string | null;
+        };
+        /**
+         * RevertEventOp
+         * @description Undo a change of this script: put back what the feedback event `event_id` replaced
+         *     (supported for transition and effect changes; the route turns it into a `RestoreOp`).
+         */
+        RevertEventOp: {
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "revert_event";
         };
         /**
          * ReviewDecision
@@ -2134,6 +3829,65 @@ export interface components {
             /** Reviewer */
             reviewer: string;
         };
+        /** ReviseBatchIn */
+        ReviseBatchIn: {
+            /** Marks */
+            marks?: components["schemas"]["MarkIn"][];
+            /** Scene Reviews */
+            scene_reviews?: components["schemas"]["SceneReviewIn"][];
+            /** Text Edits */
+            text_edits?: components["schemas"]["TextEditIn"][];
+            /** Whole Note */
+            whole_note?: string | null;
+        };
+        /**
+         * ReviseBatchOut
+         * @description The send was taken: one rewrite is queued and every item is on record.
+         */
+        ReviseBatchOut: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Events */
+            events: number;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+        };
+        /**
+         * ReviseIdeaIn
+         * @description Staff's note for the AI to rewrite an idea that has no storyboard yet.
+         */
+        ReviseIdeaIn: {
+            /** Note */
+            note: string;
+        };
+        /** SceneChange */
+        SceneChange: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "moved" | "trimmed";
+            /** Keyframe Url */
+            keyframe_url?: string | null;
+            /** Message */
+            message: string;
+            /** New Index */
+            new_index?: number | null;
+            new_span?: components["schemas"]["SourceSpan"] | null;
+            /** Old Index */
+            old_index?: number | null;
+            old_span?: components["schemas"]["SourceSpan"] | null;
+            /** Reason */
+            reason?: string | null;
+            /** Scene Id */
+            scene_id: string;
+        };
         /** SceneHitOut */
         SceneHitOut: {
             /** End Ms */
@@ -2164,6 +3918,11 @@ export interface components {
             start_ms: number;
             /** Transcript */
             transcript?: string | null;
+            /**
+             * Verified Dishes
+             * @default []
+             */
+            verified_dishes: string[];
         };
         /** SceneOut */
         SceneOut: {
@@ -2188,6 +3947,23 @@ export interface components {
             /** Transcript */
             transcript?: string | null;
         };
+        /**
+         * SceneReviewIn
+         * @description The person's verdict on one scene of the video (`clip_index`: its place in the video).
+         *
+         *     `verdict` may be left out (null) for a scene the person has not judged but wrote a note on:
+         *     that is a note for the AI about the scene, not "Hợp" (no pin) and not "Đổi"/"Bỏ".
+         */
+        SceneReviewIn: {
+            /** Clip Index */
+            clip_index: number;
+            /** Note */
+            note?: string | null;
+            /** Reason Codes */
+            reason_codes?: string[];
+            /** Verdict */
+            verdict?: ("hop" | "doi" | "bo" | "approve" | "revise" | "reject") | null;
+        };
         /** SessionOut */
         SessionOut: {
             /** Authenticated */
@@ -2200,6 +3976,62 @@ export interface components {
             expires_at?: string | null;
             /** User Id */
             user_id?: string | null;
+        };
+        /**
+         * SetEffectsOp
+         * @description Effects of one clip; a field left out stays as it is.
+         */
+        SetEffectsOp: {
+            /** Clip Index */
+            clip_index: number;
+            focus?: components["schemas"]["Focus"] | null;
+            /** Glass Tag */
+            glass_tag?: boolean | null;
+            /** Look */
+            look?: ("none" | "warm" | "vivid" | "bw_reveal" | "fade_in_color" | "warm_bloom") | null;
+            /** Motion */
+            motion?: ("none" | "zoom_in" | "zoom_out" | "push_in" | "spotlight" | "pan_left" | "pan_right" | "pan_up" | "pan_down" | "swing" | "shake" | "freeze_push" | "speed_ramp" | "boomerang" | "rack_focus" | "letterbox" | "shutter") | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_effects";
+            /** Steam */
+            steam?: boolean | null;
+            /** Sticker */
+            sticker?: ("none" | "yum" | "drool" | "fire" | "heart" | "sparkle" | "wow" | "ok" | "star_eyes") | null;
+        };
+        /**
+         * SetEndCardOp
+         * @description Turn the end card (restaurant name, address, booking line; 2.5 s after the script) of this
+         *     video on or off. The route refuses to turn it on while no restaurant details are saved.
+         */
+        SetEndCardOp: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_end_card";
+        };
+        /**
+         * SetTransitionOp
+         * @description The transition after clip `clip_index` (into the next clip).
+         */
+        SetTransitionOp: {
+            /** Clip Index */
+            clip_index: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_transition";
+            /**
+             * Transition
+             * @enum {string}
+             */
+            transition: "cut" | "match_cut" | "dissolve" | "fade_black" | "slide" | "zoom" | "slide_right" | "slide_up" | "slide_down" | "wipe_left" | "wipe_right" | "circle_open" | "circle_close" | "fade_white" | "blur" | "radial" | "pixelize" | "whip" | "zoom_through" | "flash_hit" | "spin" | "cube_flip" | "light_leak" | "lens_warp" | "split_curtain";
         };
         /** SettingError */
         SettingError: {
@@ -2231,6 +4063,60 @@ export interface components {
             secrets_configured: {
                 [key: string]: boolean;
             };
+        };
+        /**
+         * ShotReviewIn
+         * @description "Hợp" (keep) or "Đổi" (change) for one shot, with the reason chips and a typed note.
+         */
+        ShotReviewIn: {
+            /** Index */
+            index: number;
+            /** Note */
+            note?: string | null;
+            /**
+             * Reason Codes
+             * @default []
+             */
+            reason_codes: string[];
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "hop" | "doi";
+        };
+        /** ShotReviewOut */
+        ShotReviewOut: {
+            /** Index */
+            index: number;
+            /** Note */
+            note?: string | null;
+            /**
+             * Reason Codes
+             * @default []
+             */
+            reason_codes: string[];
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "hop" | "doi";
+        };
+        /**
+         * ShotSuggestionOut
+         * @description A 3D effect or a new Flow scene the AI suggests; it is never used until staff take it.
+         */
+        ShotSuggestionOut: {
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Used
+             * @default false
+             */
+            used: boolean;
+            /** Value */
+            value: string;
         };
         /** SnapshotOut */
         SnapshotOut: {
@@ -2280,6 +4166,10 @@ export interface components {
             last_error?: string | null;
             /** Media Url */
             media_url?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Origin Label */
+            origin_label?: string | null;
             /** Platform */
             platform: string;
             /** Platform Video Id */
@@ -2299,6 +4189,8 @@ export interface components {
             thumbnail_url?: string | null;
             /** Url */
             url?: string | null;
+            /** Warnings */
+            warnings?: string[] | null;
         };
         /** SourceOut */
         SourceOut: {
@@ -2321,6 +4213,10 @@ export interface components {
             last_error?: string | null;
             /** Media Url */
             media_url?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Origin Label */
+            origin_label?: string | null;
             /** Platform */
             platform: string;
             /** Platform Video Id */
@@ -2338,6 +4234,8 @@ export interface components {
             thumbnail_url?: string | null;
             /** Url */
             url?: string | null;
+            /** Warnings */
+            warnings?: string[] | null;
         };
         /** SourcePage */
         SourcePage: {
@@ -2370,12 +4268,280 @@ export interface components {
             /** Source Ids */
             source_ids?: string[] | null;
         };
+        /** SourceSpan */
+        SourceSpan: {
+            /** End Ms */
+            end_ms: number;
+            /** Start Ms */
+            start_ms: number;
+        };
         /**
          * SourceStatus
          * @description Source lifecycle: the ingest/analyze part of the Spec §14 pipeline.
          * @enum {string}
          */
         SourceStatus: "discovered" | "downloading" | "downloaded" | "analyzing" | "indexed" | "eligible" | "blocked" | "failed";
+        /**
+         * StoryboardCoverageOut
+         * @description What the library covers of the storyboard (`Concept.data["coverage"]`), as stored, plus
+         *     what staff can do about missing shots (`offers`, only while some are missing).
+         */
+        StoryboardCoverageOut: {
+            choice?: components["schemas"]["CoverageChoiceOut"] | null;
+            /**
+             * Covered
+             * @default []
+             */
+            covered: components["schemas"]["CoveredShotOut"][];
+            /**
+             * Missing
+             * @default []
+             */
+            missing: components["schemas"]["MissingShotOut"][];
+            /**
+             * Offers
+             * @default []
+             */
+            offers: components["schemas"]["CoverageOfferOut"][];
+            /** Ok */
+            ok: boolean;
+            /**
+             * Unverified Dishes
+             * @default []
+             */
+            unverified_dishes: string[];
+        };
+        /** StoryboardOut */
+        StoryboardOut: {
+            /** Approve Blocked */
+            approve_blocked?: string | null;
+            /**
+             * Approved
+             * @default false
+             */
+            approved: boolean;
+            /** Approved At */
+            approved_at?: string | null;
+            /**
+             * Concept Id
+             * Format: uuid
+             */
+            concept_id: string;
+            /** Concept Summary */
+            concept_summary: string;
+            coverage?: components["schemas"]["StoryboardCoverageOut"] | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Format */
+            format?: string | null;
+            pillar: components["schemas"]["ContentPillar"];
+            review?: components["schemas"]["StoryboardReviewOut"] | null;
+            /** Shots */
+            shots: components["schemas"]["StoryboardShotOut"][];
+            status: components["schemas"]["ConceptStatus"];
+            /** Summary */
+            summary: string;
+            visual_plan?: components["schemas"]["VisualPlanOut"] | null;
+        };
+        /**
+         * StoryboardReviewIn
+         * @description The whole review: it replaces the one stored. A shot left out has no mark.
+         */
+        StoryboardReviewIn: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Shots
+             * @default []
+             */
+            shots: components["schemas"]["ShotReviewIn"][];
+        };
+        /** StoryboardReviewOut */
+        StoryboardReviewOut: {
+            /** At */
+            at?: string | null;
+            /** By */
+            by?: string | null;
+            /** Note */
+            note?: string | null;
+            /**
+             * Shots
+             * @default []
+             */
+            shots: components["schemas"]["ShotReviewOut"][];
+        };
+        /** StoryboardShotOut */
+        StoryboardShotOut: {
+            /** Content */
+            content: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Effect */
+            effect?: string | null;
+            /** Index */
+            index: number;
+            /** Keyframe N */
+            keyframe_n?: number | null;
+            /** Keyframe Url */
+            keyframe_url?: string | null;
+            /** Look */
+            look?: string | null;
+            /** On Screen Text */
+            on_screen_text?: string | null;
+            /** Role */
+            role: string;
+            /** Scene Id */
+            scene_id?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "library" | "pending";
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: components["schemas"]["ShotSuggestionOut"][];
+            /** Transition */
+            transition?: string | null;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
+        };
+        /** Suggestion3dOut */
+        Suggestion3dOut: {
+            /** Clip Index */
+            clip_index: number;
+            /**
+             * Cost Label
+             * @default Miễn phí, chạy tại máy
+             */
+            cost_label: string;
+            /** Effect */
+            effect: string;
+            /** Index */
+            index: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "transition_3d" | "overlay_3d";
+            /** Label */
+            label: string;
+            /** Reason */
+            reason: string;
+            /** Scene Id */
+            scene_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "hop" | "bo";
+        };
+        /**
+         * SuggestionUseIn
+         * @description Staff's decision on one 3D / Flow suggestion: `true` = "Dùng", `false` = "Bỏ qua" (or
+         *     "Hoàn tác"). Using a Flow suggestion only marks the intent.
+         */
+        SuggestionUseIn: {
+            /** Used */
+            used: boolean;
+        };
+        /** Suggestions3dOut */
+        Suggestions3dOut: {
+            /** Asked */
+            asked: boolean;
+            /** Copy Timeline Id */
+            copy_timeline_id?: string | null;
+            /**
+             * Cost Label
+             * @default Miễn phí, chạy tại máy
+             */
+            cost_label: string;
+            /**
+             * Invalidated Renders
+             * @default []
+             */
+            invalidated_renders: string[];
+            /** Mode */
+            mode?: ("copy" | "in_place") | null;
+            /**
+             * Script Approved
+             * @default false
+             */
+            script_approved: boolean;
+            /**
+             * Storyboard Approved
+             * @default false
+             */
+            storyboard_approved: boolean;
+            /** Suggestions */
+            suggestions: components["schemas"]["Suggestion3dOut"][];
+            /**
+             * Timeline Id
+             * Format: uuid
+             */
+            timeline_id: string;
+        };
+        /** TextChange */
+        TextChange: {
+            after?: components["schemas"]["TextState"] | null;
+            before?: components["schemas"]["TextState"] | null;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "edited" | "retimed";
+            /** Message */
+            message: string;
+            /** Style */
+            style: string;
+        };
+        /**
+         * TextEditIn
+         * @description The wording the person typed for a text of the video (`index`: its place in the texts).
+         */
+        TextEditIn: {
+            /** Index */
+            index: number;
+            /** Note */
+            note?: string | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * TextPatch
+         * @description One text of the video (by its index in the text track). A field that is left out stays;
+         *     `placement`, `look` and `accent` set to null go back to the style's own. `animation` (how the
+         *     text appears) is one of the format's own (`fmt.allowed_animations`); null or left out keeps it.
+         *     `highlight_text` is the phrase "highlight" (or "marker") colours.
+         */
+        TextPatch: {
+            /** Accent */
+            accent?: ("vi_an_brown" | "earth_brown" | "earth_orange" | "beige") | null;
+            /** Animation */
+            animation?: ("none" | "pop" | "fade" | "typewriter" | "highlight" | "wave" | "bounce" | "slide_in" | "shake_text" | "color_shift" | "karaoke" | "slam" | "marker" | "punch") | null;
+            /** Highlight Text */
+            highlight_text?: string | null;
+            /** Index */
+            index: number;
+            /** Look */
+            look?: ("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "16b" | "16c" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "25" | "26" | "27" | "28" | "29" | "30" | "31") | null;
+            placement?: components["schemas"]["Placement"] | null;
+            /** Text */
+            text?: string | null;
+        };
+        /** TextState */
+        TextState: {
+            /** End Ms */
+            end_ms: number;
+            /** Start Ms */
+            start_ms: number;
+            /** Text */
+            text: string;
+        };
         /** TimelineDeleted */
         TimelineDeleted: {
             /**
@@ -2440,11 +4606,120 @@ export interface components {
             script_id: string;
             /** Title */
             title?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
             /** Validation Report */
             validation_report?: {
                 [key: string]: unknown;
             } | null;
             validation_status: components["schemas"]["TimelineValidationStatus"];
+        };
+        /**
+         * TimelineDiffOut
+         * @description What a rewrite or a redo changed against the version it came from.
+         */
+        TimelineDiffOut: {
+            /**
+             * Changed
+             * @default false
+             */
+            changed: boolean;
+            /**
+             * Effects
+             * @default []
+             */
+            effects: components["schemas"]["EffectChange"][];
+            /**
+             * Fields
+             * @default []
+             */
+            fields: components["schemas"]["FieldChange"][];
+            /**
+             * Previous Missing
+             * @default false
+             */
+            previous_missing: boolean;
+            /** Previous Preview Url */
+            previous_preview_url?: string | null;
+            /** Previous Render Id */
+            previous_render_id?: string | null;
+            /** Previous Review Url */
+            previous_review_url?: string | null;
+            /** Previous Timeline Id */
+            previous_timeline_id?: string | null;
+            /** Relation */
+            relation?: ("revision" | "redo") | null;
+            /**
+             * Scenes
+             * @default []
+             */
+            scenes: components["schemas"]["SceneChange"][];
+            /**
+             * Texts
+             * @default []
+             */
+            texts: components["schemas"]["TextChange"][];
+            /**
+             * Timeline Id
+             * Format: uuid
+             */
+            timeline_id: string;
+            /**
+             * Total Changes
+             * @default 0
+             */
+            total_changes: number;
+            /**
+             * Transitions
+             * @default []
+             */
+            transitions: components["schemas"]["TransitionChange"][];
+        };
+        /**
+         * TimelineEditIn
+         * @description Operations are applied in order, each one on the result of the one before (indexes count
+         *     the video as it is at that point). All of them are saved, or none.
+         */
+        TimelineEditIn: {
+            /** Ops */
+            ops: (components["schemas"]["SetTransitionOp"] | components["schemas"]["SetEffectsOp"] | components["schemas"]["InsertSceneOp"] | components["schemas"]["RemoveSceneOp"] | components["schemas"]["MoveSceneOp"] | components["schemas"]["AddTextOp"] | components["schemas"]["RemoveTextOp"] | components["schemas"]["SetEndCardOp"] | components["schemas"]["RevertEventOp"])[];
+            /** Reason Codes */
+            reason_codes?: string[];
+            /** Reason Text */
+            reason_text?: string | null;
+        };
+        /**
+         * TimelineEditOut
+         * @description The script as the server now holds it (normalised), and what the server changed.
+         */
+        TimelineEditOut: {
+            /** Claim Changes */
+            claim_changes: components["schemas"]["ClaimChangeOut"][];
+            /** Event Ids */
+            event_ids: components["schemas"]["EventRef"][];
+            /** Events */
+            events: number;
+            /** Fixes */
+            fixes: components["schemas"]["EditFix"][];
+            /** Invalidated Renders */
+            invalidated_renders: string[];
+            timeline: components["schemas"]["TimelineDetail"];
+        };
+        /**
+         * TimelineFlowJobIn
+         * @description What staff choose for a place in a video: where the clip goes and what it shows. The two
+         *     frames are the scenes beside the place, and the scene names no dish, so neither is given.
+         */
+        TimelineFlowJobIn: {
+            /**
+             * Confirm Cost
+             * @default false
+             */
+            confirm_cost: boolean;
+            /** Insert At */
+            insert_at: number;
+            /** Situation */
+            situation: string;
         };
         /** TimelinePage */
         TimelinePage: {
@@ -2511,6 +4786,37 @@ export interface components {
          * @enum {string}
          */
         TimelineValidationStatus: "pending" | "valid" | "invalid" | "human_review";
+        /** TransitionChange */
+        TransitionChange: {
+            /** After */
+            after: string;
+            /** After Label */
+            after_label: string;
+            /** Before */
+            before: string;
+            /** Before Label */
+            before_label: string;
+            /** Message */
+            message: string;
+            /** New Index */
+            new_index: number;
+            /** Old Index */
+            old_index: number;
+            /** Scene Id */
+            scene_id: string;
+        };
+        /** TransitionOption */
+        TransitionOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "cut" | "match_cut" | "dissolve" | "fade_black" | "slide" | "zoom" | "slide_right" | "slide_up" | "slide_down" | "wipe_left" | "wipe_right" | "circle_open" | "circle_close" | "fade_white" | "blur" | "radial" | "pixelize" | "whip" | "zoom_through" | "flash_hit" | "spin" | "cube_flip" | "light_leak" | "lens_warp" | "split_curtain";
+            /** Label */
+            label: string;
+            /** Strong */
+            strong: boolean;
+        };
         /** UploadOut */
         UploadOut: {
             /** Size */
@@ -2541,6 +4847,15 @@ export interface components {
             };
             /** Valid */
             valid: boolean;
+        };
+        /** VisualPlanOut */
+        VisualPlanOut: {
+            /** Accent */
+            accent?: string | null;
+            /** Font Pack */
+            font_pack?: string | null;
+            /** Text Look */
+            text_look?: string | null;
         };
         /** VoiceIn */
         VoiceIn: {
@@ -2600,6 +4915,126 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    sources_make_animated_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnimatedSceneIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sources_animated_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimatedOptionsOut"];
+                };
+            };
+        };
+    };
+    sources_exclude_animated_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnimatedExclusionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimatedExclusionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sources_restore_animated_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimatedExclusionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     auth_login: {
         parameters: {
             query?: never;
@@ -2761,6 +5196,307 @@ export interface operations {
             };
         };
     };
+    storyboard_approve_storyboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_get_coverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_resolve_coverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverageResolutionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageResolutionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flow_list_flow_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowJobsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flow_create_flow_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flow_cancel_flow_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flow_import_flow_clip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "video/mp4": string;
+                "video/quicktime": string;
+                "video/webm": string;
+                "video/x-m4v": string;
+                "video/x-matroska": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_recheck_coverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storyboard_revise_idea: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseIdeaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     planning_script_concept: {
         parameters: {
             query?: never;
@@ -2779,6 +5515,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storyboard_get_storyboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storyboard_create_storyboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storyboard_put_storyboard_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryboardReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storyboard_revise_storyboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    storyboard_put_suggestion_use: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+                shot_index: number;
+                suggestion_index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionUseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardOut"];
                 };
             };
             /** @description Validation Error */
@@ -3077,6 +5978,40 @@ export interface operations {
             };
         };
     };
+    feedback_get_feedback_events: {
+        parameters: {
+            query?: {
+                timeline_id?: string | null;
+                kind?: ("scene_verdict" | "scene_note" | "shot_verdict" | "text_edit" | "overlay_move" | "overlay_style" | "transition_change" | "effect_change" | "scene_insert" | "scene_remove" | "scene_exclude" | "scene_reorder" | "timed_note" | "whole_note" | "storyboard_note" | "storyboard_review" | "coverage_choice" | "ai_suggestion" | "report_wrong" | "render_review" | "claim_edit" | "undo" | "dish_label" | "concept_review" | "animated_scene" | "timeline_delete" | "lesson_retire")[] | null;
+                since?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackEventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     feedback_retire_feedback: {
         parameters: {
             query?: never;
@@ -3095,6 +6030,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flow_flow_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowOptionsOut"];
+                };
+            };
+        };
+    };
+    "timeline-edit_format_animations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatAnimationsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "timeline-edit_format_transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatTransitionsOut"];
                 };
             };
             /** @description Validation Error */
@@ -3990,6 +7007,37 @@ export interface operations {
             };
         };
     };
+    settings_get_ai_health: {
+        parameters: {
+            query?: {
+                provider?: ("claude" | "codex" | "agy") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiHealthOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     settings_validate_settings: {
         parameters: {
             query?: never;
@@ -4246,6 +7294,134 @@ export interface operations {
             };
         };
     };
+    "ai-suggestions_get_3d_suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestions3dOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "ai-suggestions_ask_3d_suggestions": {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestions3dOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "ai-suggestions_accept_3d_suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestions3dOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "ai-suggestions_reject_3d_suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestions3dOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     planning_archive_timeline: {
         parameters: {
             query?: never;
@@ -4446,6 +7622,72 @@ export interface operations {
             };
         };
     };
+    "timeline-edit_timeline_diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineDiffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "timeline-edit_edit_timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimelineEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEditOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     planning_set_featured: {
         parameters: {
             query?: never;
@@ -4516,6 +7758,72 @@ export interface operations {
             };
         };
     };
+    flow_list_timeline_flow_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowJobsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    flow_create_timeline_flow_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimelineFlowJobIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     planning_get_lineage: {
         parameters: {
             query?: never;
@@ -4534,6 +7842,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lineage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "timeline-edit_overlay_layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlayLayoutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayLayoutOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "timeline-edit_edit_overlays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverlaysPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverlayPatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "timeline-edit_revise_batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviseBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    "ai-suggestions_approve_script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggestions3dOut"];
                 };
             };
             /** @description Validation Error */

@@ -87,7 +87,7 @@ describe("StepIdeas (bước ② Chọn ý tưởng)", () => {
       job({ status: "failed", last_error: "Chưa có thực đơn đã duyệt nên hệ thống không kiểm tra được tên món." })
     );
     render(<StepIdeas {...props({ jobId: "job-1" })} />);
-    expect(await screen.findByRole("link", { name: "Mở Cài đặt > Menu món" })).toHaveAttribute("href", "/settings#menu");
+    expect(await screen.findByRole("link", { name: "Mở Cài đặt · Menu món" })).toHaveAttribute("href", "/settings#menu");
   });
 
   it("lên ý tưởng xong: tách 'Ý tưởng vừa lên' khỏi 'Ý tưởng trước đây'", async () => {

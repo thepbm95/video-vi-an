@@ -23,6 +23,8 @@ FRAME_TIMEOUT = 60.0
 PROXY_FPS = 24
 PROXY_MAX_HEIGHT = 480
 PROXY_AUDIO_RATE = 44100
+STRIP_TIMEOUT = 300.0
+_FASTSTART_SUFFIXES = frozenset({".mp4", ".m4v", ".mov"})
 _MAX_OUTPUT_CHARS = 800
 
 
@@ -196,6 +198,31 @@ def build_proxy(
         "-map_metadata", "-1", "-movflags", "+faststart",
         "-f", "mp4", str(temp),
     ]  # fmt: skip
+    try:
+        run_tool(args, timeout=timeout, paths=(source, temp))
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def strip_audio(
+    tools: FfmpegTools, source: Path, target: Path, *, timeout: float = STRIP_TIMEOUT
+) -> None:
+    """Write `target`: the first video stream of `source` copied as it is (no re-encode), with
+    NO audio, subtitle or data stream (a clip from Flow carries sound that cannot be turned off).
+
+    `target` keeps the container its suffix names; it is written atomically and `source` is only
+    read. The video frames are untouched, so the picture and its length do not change."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_name(f".{target.stem}.{uuid.uuid4().hex}.tmp{target.suffix}")
+    args = [
+        tools.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+        *SAFE_INPUT_ARGS, "-i", str(source),
+        "-map", "0:v:0", "-c:v", "copy", "-an", "-sn", "-dn",
+    ]  # fmt: skip
+    if target.suffix.lower() in _FASTSTART_SUFFIXES:
+        args += ["-movflags", "+faststart"]
+    args.append(str(temp))
     try:
         run_tool(args, timeout=timeout, paths=(source, temp))
         os.replace(temp, target)

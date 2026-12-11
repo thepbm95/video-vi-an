@@ -97,6 +97,15 @@ export function cutKeyframeIndex(
   return Math.round(clamped * (count - 1));
 }
 
+type LineageScene = NonNullable<LineageClip["scene"]>;
+
+/** The picture of a scene at the moment a clip cuts into it; null when the scene has no picture. */
+export function cutPicture(scene: LineageScene | null | undefined, sourceInMs: number, sourceOutMs: number): string | null {
+  const keys = scene?.keyframe_urls ?? [];
+  if (!scene || keys.length === 0) return null;
+  return keys[cutKeyframeIndex(scene.start_ms, scene.end_ms, sourceInMs, sourceOutMs, keys.length)] ?? null;
+}
+
 export function overlaysForClip(
   clip: Pick<LineageClip, "timeline_in_ms" | "duration_ms">,
   overlays: TextOverlay[]

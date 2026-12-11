@@ -11,7 +11,7 @@ const SOURCE_TEXT: Record<string, string> = {
   catalog_strong: "danh mục",
   text_loose: "chữ gần giống",
   catalog: "danh mục (chưa chắc)",
-  filename: "tên file",
+  filename: "tên tệp",
 };
 
 export const MAX_DISHES = 4;

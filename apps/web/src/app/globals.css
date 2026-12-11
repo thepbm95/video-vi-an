@@ -2,9 +2,132 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Font tự đóng gói cho màn Biên tập (SIL OFL, giấy phép kèm trong ./fonts), không tải từ mạng. */
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("./fonts/BeVietnamPro-Light.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/BeVietnamPro-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/BeVietnamPro-Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/BeVietnamPro-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Be Vietnam Pro";
+  font-style: normal;
+  font-weight: 700 800;
+  font-display: swap;
+  src: url("./fonts/BeVietnamPro-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Baloo 2";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("./fonts/Baloo2-wght.ttf") format("truetype");
+}
+
+/* Phông tiêu đề của 9 bộ chữ p1..p9 (SIL OFL, giấy phép kèm trong ./fonts), chỉ để cột "Kế hoạch hình ảnh" cho xem dòng chữ mẫu đúng dáng chữ bộ đang chọn.
+   Cùng file với phông máy dựng (rendering/fonts). Trình duyệt chỉ tải file khi bộ chữ đó được chọn. */
+@font-face {
+  font-family: "VA Playfair";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("./fonts/PlayfairDisplay-wght.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Bricolage";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./fonts/BricolageGrotesque-var.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Paytone";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/PaytoneOne-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Playwrite";
+  font-style: normal;
+  font-weight: 100 400;
+  font-display: swap;
+  src: url("./fonts/PlaywriteVN-wght.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Fraunces";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/Fraunces-var.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Phudu";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("./fonts/Phudu-wght.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Chonburi";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/Chonburi-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Sigmar";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/SigmarOne-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "VA Newsreader";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("./fonts/Newsreader-var.ttf") format("truetype");
+}
+
 :root {
-  --background: #0f172a;
-  --foreground: #f8fafc;
+  --background: #161210;
+  --foreground: #f5efe8;
 }
 
 body {
@@ -21,14 +144,215 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #1e293b;
+  background: #201a17;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #43352f;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #5a4a42;
 }
+
+/* Nút chính cũ (cam, hover cam sáng) giữ màu nâu đỏ khi rê chuột: orange-500 nay là màu kem của bảng v3. */
+.hover\:bg-orange-500:hover {
+  background-color: #9c5540;
+  filter: brightness(1.12);
+}
+
+/* Cột trái màn Biên tập: thanh cuộn mảnh 4px, mờ dần 16px ở đỉnh và đáy vùng cuộn (đệm 16px nên lúc chưa cuộn không mờ gì). */
+.ed-scroll-thin {
+  padding-top: 16px;
+  padding-bottom: 16px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+.ed-scroll-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.ed-scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ed-scroll-thin::-webkit-scrollbar-thumb {
+  background: rgba(221, 197, 165, 0.22);
+  border-radius: 2px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .ed-scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(221, 197, 165, 0.22) transparent;
+  }
+}
+
+/* Cột phải màn Biên tập (U-polish vòng 3): thanh cuộn mảnh luôn thấy (6px, rõ hơn .ed-scroll) và dải mờ 28px ở mép dưới khi còn nội dung chưa cuộn tới (lớp ed-more-below do useMoreBelow gắn). */
+.ed-scroll-bar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(221, 197, 165, 0.45) rgba(221, 197, 165, 0.06);
+}
+.ed-scroll-bar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ed-scroll-bar::-webkit-scrollbar-track {
+  background: rgba(221, 197, 165, 0.06);
+  border-radius: 3px;
+}
+.ed-scroll-bar::-webkit-scrollbar-thumb {
+  background: rgba(221, 197, 165, 0.45);
+  border-radius: 3px;
+}
+.ed-more-below {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+/* Vùng cuộn tối của màn Biên tập (popover chuyển cảnh): thanh cuộn mảnh 6px, thanh #DDC5A5 mờ 25%. Trình duyệt không có ::-webkit-scrollbar dùng scrollbar-color. */
+.ed-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ed-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ed-scroll::-webkit-scrollbar-thumb {
+  background: rgba(221, 197, 165, 0.25);
+  border-radius: 3px;
+}
+
+.ed-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(221, 197, 165, 0.4);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .ed-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(221, 197, 165, 0.25) transparent;
+  }
+}
+
+/* Ô chọn tối của màn Biên tập: dấu tích #161210 trên nền #DDC5A5 khi chọn. Dấu ":" trong xmlns viết %3A để không có địa chỉ mạng nào trong CSS (editorTheme.test); trình duyệt giải mã lại. */
+.ed-check:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.7 2.7L12 5.5' fill='none' stroke='%23161210' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+/* Thanh tua của "Xem & góp ý" (bảng màu phòng dựng): rãnh nhạt, phần đã chạy và đầu kéo #DDC5A5. --ed-p đặt ở nơi dùng. */
+.ed-scrub {
+  display: block;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ed-scrub:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.ed-scrub::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #ddc5a5 var(--ed-p, 0%), rgba(221, 197, 165, 0.2) var(--ed-p, 0%));
+}
+.ed-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: #ddc5a5;
+}
+.ed-scrub::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(221, 197, 165, 0.2);
+}
+.ed-scrub::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #ddc5a5;
+}
+.ed-scrub::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #ddc5a5;
+}
+.ed-scrub:focus-visible {
+  outline: none;
+}
+.ed-scrub:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(221, 197, 165, 0.35);
+}
+.ed-scrub:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px rgba(221, 197, 165, 0.35);
+}
+
+/* ed-legacy:begin */
+/* Màn cũ ③ Xem kịch bản và ④ Dựng & tải nhúng trong "Dựng & duyệt" của màn Biên tập (LegacyBuild, task U13-theme): ghi đè các lớp màu cũ
+   (slate, orange, amber, emerald, red, sky) sang bảng nâu v3 (tailwind.config: ed.*). Chỉ trong phạm vi .ed-legacy nên màn cũ chạy riêng (cờ editorV3 tắt) giữ nguyên.
+   Thêm lớp màu mới vào màn cũ thì thêm luật ở đây: editorTheme.test kiểm đủ. Nút chính (cam cũ) thành nâu đỏ #9C5540; nút xanh (Duyệt, Tải) dùng xanh ok #6BBF73 chữ tối. */
+.ed-legacy .bg-slate-950 { background-color: #161210; }
+.ed-legacy .bg-slate-900 { background-color: #201A17; }
+.ed-legacy .bg-slate-800 { background-color: #2A221E; }
+.ed-legacy .bg-slate-700 { background-color: #3A2823; }
+.ed-legacy .hover\:bg-slate-700:hover { background-color: #3A2823; }
+.ed-legacy .disabled\:bg-slate-800:disabled { background-color: #2A221E; }
+.ed-legacy .bg-orange-600 { background-color: #9C5540; }
+.ed-legacy .hover\:bg-orange-500:hover { background-color: #9C5540; filter: brightness(1.12); }
+.ed-legacy .bg-orange-500 { background-color: #DDC5A5; }
+.ed-legacy .bg-orange-500\/10 { background-color: rgba(221, 197, 165, 0.1); }
+.ed-legacy .bg-orange-500\/15 { background-color: rgba(221, 197, 165, 0.15); }
+.ed-legacy .bg-amber-500\/10 { background-color: rgba(224, 168, 79, 0.1); }
+.ed-legacy .bg-amber-500\/5 { background-color: rgba(224, 168, 79, 0.06); }
+.ed-legacy .bg-red-500\/10 { background-color: rgba(217, 119, 74, 0.1); }
+.ed-legacy .bg-red-950\/60 { background-color: rgba(217, 119, 74, 0.12); }
+.ed-legacy .bg-red-700 { background-color: #9C5540; }
+.ed-legacy .hover\:bg-emerald-500:hover { background-color: #6BBF73; filter: brightness(1.08); }
+.ed-legacy .bg-emerald-500\/10 { background-color: rgba(107, 191, 115, 0.1); }
+.ed-legacy .bg-emerald-950\/40 { background-color: rgba(107, 191, 115, 0.08); }
+.ed-legacy .border-slate-800 { border-color: rgba(221, 197, 165, 0.12); }
+.ed-legacy .border-slate-700 { border-color: rgba(221, 197, 165, 0.22); }
+.ed-legacy .border-orange-500 { border-color: #DDC5A5; }
+.ed-legacy .border-orange-500\/30 { border-color: rgba(221, 197, 165, 0.22); }
+.ed-legacy .border-orange-500\/40 { border-color: rgba(221, 197, 165, 0.4); }
+.ed-legacy .border-amber-500\/30 { border-color: rgba(224, 168, 79, 0.3); }
+.ed-legacy .border-red-500\/30 { border-color: rgba(217, 119, 74, 0.3); }
+.ed-legacy .border-red-800 { border-color: rgba(217, 119, 74, 0.45); }
+.ed-legacy .border-emerald-500\/30 { border-color: rgba(107, 191, 115, 0.3); }
+.ed-legacy .border-emerald-800 { border-color: rgba(107, 191, 115, 0.4); }
+.ed-legacy .border-emerald-800\/80 { border-color: rgba(107, 191, 115, 0.4); }
+.ed-legacy .text-white { color: #F5EFE8; }
+.ed-legacy .text-slate-100 { color: #F5EFE8; }
+.ed-legacy .text-slate-200 { color: #F5EFE8; }
+.ed-legacy .text-slate-300 { color: #BFB3A6; }
+.ed-legacy .text-slate-400 { color: #BFB3A6; }
+.ed-legacy .text-slate-500 { color: #A89C90; }
+.ed-legacy .disabled\:text-slate-500:disabled { color: #A89C90; }
+.ed-legacy .text-orange-300 { color: #DDC5A5; }
+.ed-legacy .text-orange-400 { color: #DDC5A5; }
+.ed-legacy .text-amber-100 { color: #F5EFE8; }
+.ed-legacy .text-amber-200 { color: #E0A84F; }
+.ed-legacy .text-amber-300 { color: #E0A84F; }
+.ed-legacy .text-red-200 { color: #D9774A; }
+.ed-legacy .text-red-300 { color: #D9774A; }
+.ed-legacy .text-red-400 { color: #D9774A; }
+.ed-legacy .text-emerald-200 { color: #6BBF73; }
+.ed-legacy .text-emerald-300 { color: #6BBF73; }
+.ed-legacy .text-emerald-400 { color: #6BBF73; }
+.ed-legacy .text-sky-300 { color: #4FB3A6; }
+.ed-legacy .bg-red-600 { background-color: #D9774A; color: #161210; }
+.ed-legacy .bg-emerald-600 { background-color: #6BBF73; color: #161210; }
+/* ed-legacy:end */

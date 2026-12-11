@@ -228,7 +228,17 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
         onKeyDown={onKeyDown}
         className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4"
       >
-        <h2 className="text-lg font-bold text-white">Báo sai</h2>
+        <div className="flex items-center gap-3">
+          <h2 className="flex-1 text-lg font-bold text-white">Báo sai</h2>
+          <button
+            type="button"
+            aria-label="Đóng hộp báo sai"
+            onClick={onClose}
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-[10px] border border-[rgba(221,197,165,0.18)] bg-[#2A221E] text-lg leading-none text-slate-300"
+          >
+            ×
+          </button>
+        </div>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-semibold text-slate-200">Loại lỗi</legend>
@@ -284,10 +294,10 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={getMediaUrl(scene.thumb)} alt="" className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-[11px] text-slate-500">Chưa có ảnh</span>
+                        <span className="text-xs text-slate-500">Chưa có ảnh</span>
                       )}
                     </button>
-                    <p className="text-[11px] text-slate-400 text-center">{`Cảnh ${scene.number}`}</p>
+                    <p className="text-xs text-slate-400 text-center">{`Cảnh ${scene.number}`}</p>
                   </li>
                 );
               })}
@@ -337,7 +347,7 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
         )}
 
         {missing.length > 0 && (
-          <ul data-testid="report-missing" className="text-xs text-amber-300 list-disc pl-5 space-y-0.5">
+          <ul data-testid="report-missing" className="text-xs text-slate-400 list-disc pl-5 space-y-0.5">
             {missing.map((text) => (
               <li key={text}>{text}</li>
             ))}
@@ -367,7 +377,7 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
                 type="button"
                 onClick={() => void send("delete")}
                 disabled={!ready}
-                className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold disabled:bg-slate-800 disabled:text-slate-500"
+                className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold disabled:opacity-[0.48]"
               >
                 Xoá kịch bản
               </button>
@@ -383,14 +393,14 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
           </div>
         ) : (
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-slate-800 text-slate-400 text-sm font-medium">
               Huỷ
             </button>
             <button
               type="button"
               onClick={() => void send("none")}
               disabled={!ready}
-              className="px-4 py-2 rounded-xl bg-slate-700 text-white text-sm font-semibold disabled:bg-slate-800 disabled:text-slate-500"
+              className="px-4 py-2 rounded-xl bg-slate-700 text-white text-sm font-semibold disabled:opacity-[0.48]"
             >
               Chỉ gửi
             </button>
@@ -399,7 +409,7 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 disabled={!ready}
-                className="px-4 py-2 rounded-xl bg-red-700 text-white text-sm font-semibold disabled:bg-slate-800 disabled:text-slate-500"
+                className="px-4 py-2 rounded-xl bg-red-700 text-white text-sm font-semibold disabled:opacity-[0.48]"
               >
                 Gửi và xoá kịch bản
               </button>
@@ -409,16 +419,16 @@ export default function ReportDialog({ detail, initialKind, onClose, onRedoQueue
                 type="button"
                 onClick={() => void send("redo")}
                 disabled={!ready}
-                className="px-4 py-2 rounded-xl bg-orange-600 text-white text-sm font-bold disabled:bg-slate-800 disabled:text-slate-500"
+                className="px-4 py-2 rounded-xl bg-orange-600 text-white text-sm font-bold disabled:opacity-[0.48]"
               >
                 Gửi và làm lại
               </button>
             )}
           </div>
         )}
-        {!redoable && <p className="text-xs text-slate-400">{REPORT_BAD_IDEA_TEXT}</p>}
+        {!redoable && <p className="text-xs text-slate-400 border-t border-slate-800 pt-2.5">{REPORT_BAD_IDEA_TEXT}</p>}
         {!deletable && (
-          <p className="text-xs text-slate-400">
+          <p className={`text-xs text-slate-400${redoable ? " border-t border-slate-800 pt-2.5" : ""}`}>
             {detail.render_status === "approved"
               ? "Kịch bản đã có video được duyệt nên không xoá được; vẫn báo sai được để hệ thống học."
               : "Video đang được dựng nên chưa xoá được kịch bản."}

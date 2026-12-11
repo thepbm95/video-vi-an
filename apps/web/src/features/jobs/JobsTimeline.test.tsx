@@ -4,6 +4,8 @@ import JobsTimelineView from "./JobsTimelineView";
 import * as api from "@/lib/api";
 import type { JobOut, JobLogs } from "@/lib/api";
 import * as navigation from "next/navigation";
+import { resetAiProviderCache } from "@/lib/aiProvider";
+import { findBannedWords } from "@/lib/labels";
 
 vi.mock("@/lib/api");
 vi.mock("next/navigation", () => ({
@@ -82,7 +84,7 @@ describe("JobsTimelineView (Quản lý & Nhật ký công việc)", () => {
     expect(screen.getByText("Lần thử 2/3 (sẽ tự động thử lại)")).toBeInTheDocument();
     expect(screen.getByText("Bộ nhớ GPU tạm thời quá tải khi suy luận giọng đọc")).toBeInTheDocument();
 
-    expect(screen.getByText("Dựng bản duyệt (review)")).toBeInTheDocument();
+    expect(screen.getByText("Dựng bản duyệt")).toBeInTheDocument();
     expect(screen.getByText("Thành công")).toBeInTheDocument();
   });
 
@@ -151,6 +153,24 @@ describe("JobsTimelineView (Quản lý & Nhật ký công việc)", () => {
     expect(screen.getByText(/Đã phát hiện 6 điểm chuyển cảnh/)).toBeInTheDocument();
   });
 
+  it("nhật ký không tải được: dòng lỗi dùng chữ Việt, không có mã [ERROR] và không có từ cấm", async () => {
+    vi.mocked(api.getJobs).mockResolvedValue({ items: mockJobs, total: 3, limit: 50, offset: 0 });
+    vi.mocked(api.getJobLogs).mockRejectedValue(new Error("boom"));
+
+    render(<JobsTimelineView />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Phân tích video nguồn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /xem nhật ký job-101/i }));
+
+    const line = await screen.findByText(/Không thể lấy chi tiết nhật ký/);
+    expect(line.textContent).not.toContain("[ERROR]");
+    expect(line.textContent).toMatch(/^Lỗi: /);
+    expect(findBannedWords(line.textContent ?? "")).toEqual([]);
+  });
+
   it("hiển thị thông báo rỗng khi không có tác vụ nào đang chạy", async () => {
     vi.mocked(api.getJobs).mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
 
@@ -216,7 +236,73 @@ describe("JobsTimelineView (Quản lý & Nhật ký công việc)", () => {
 describe("JobsTimelineView: việc đang chờ tài khoản Claude", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetAiProviderCache();
     vi.mocked(navigation.usePathname).mockReturnValue("/jobs");
+  });
+
+  it("nhãn chờ đổi theo AI đang dùng (Codex)", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      effective: { ai_provider: "codex", ai_provider_label: "Codex", ai_provider_experimental: true },
+    } as unknown as api.SettingsOut);
+    const waiting: JobOut = {
+      id: "job-wait",
+      kind: "concept_generate",
+      status: "queued",
+      attempt: 0,
+      max_attempts: 3,
+      created_at: "2026-12-10T03:00:00Z",
+      last_error: "Tài khoản Codex đã hết lượt dùng. Hệ thống sẽ tự chạy lại lúc 13:32. Nếu đã đổi sang tài khoản khác, bấm Thử lại.",
+      result: null,
+      waiting_until: "2026-12-10T06:32:00Z",
+    };
+    vi.mocked(api.getJobs).mockResolvedValue({ items: [waiting], total: 1, limit: 100, offset: 0 });
+    render(<JobsTimelineView />);
+    expect(await screen.findByText("Đang chờ Codex")).toBeInTheDocument();
+    expect(screen.queryByText("Đang chờ Claude")).toBeNull();
+  });
+
+  it("việc chờ có mã lý do (Codex hết lượt) nêu thông báo theo loại, câu có giờ vẫn còn", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      effective: { ai_provider: "codex", ai_provider_label: "Codex", ai_provider_experimental: true },
+    } as unknown as api.SettingsOut);
+    const waiting: JobOut = {
+      id: "job-wait",
+      kind: "concept_generate",
+      status: "queued",
+      attempt: 0,
+      max_attempts: 3,
+      created_at: "2026-12-10T03:00:00Z",
+      last_error: "Tài khoản Codex đã hết lượt dùng. Hệ thống sẽ tự chạy lại lúc 13:32. Nếu đã đổi sang tài khoản khác, bấm Thử lại.",
+      result: null,
+      waiting_until: "2026-12-10T06:32:00Z",
+      wait_reason: "codex_usage_limit",
+    };
+    vi.mocked(api.getJobs).mockResolvedValue({ items: [waiting], total: 1, limit: 100, offset: 0 });
+    render(<JobsTimelineView />);
+    expect(await screen.findByText("Codex tạm hết lượt dùng. Hãy đợi một lúc để máy tự chạy lại, hoặc kiểm tra tài khoản Codex rồi bấm Thử lại.")).toBeInTheDocument();
+    expect(screen.getByText(/Hệ thống sẽ tự chạy lại lúc 13:32/)).toBeInTheDocument();
+  });
+
+  it("job lỗi do AI có mã (Codex hết lượt) nêu thông báo theo loại thay cho câu kỹ thuật", async () => {
+    vi.mocked(api.getSettings).mockResolvedValue({
+      effective: { ai_provider: "codex", ai_provider_label: "Codex", ai_provider_experimental: true },
+    } as unknown as api.SettingsOut);
+    const failed: JobOut = {
+      id: "job-failed-ai",
+      kind: "concept_generate",
+      status: "failed",
+      attempt: 3,
+      max_attempts: 3,
+      created_at: "2026-12-10T03:00:00Z",
+      last_error: "CodexUsageLimitError: quota exceeded for account xyz",
+      result: null,
+      waiting_until: null,
+      error_code: "ai_usage_limit",
+    };
+    vi.mocked(api.getJobs).mockResolvedValue({ items: [failed], total: 1, limit: 100, offset: 0 });
+    render(<JobsTimelineView />);
+    expect(await screen.findByText(/Codex tạm hết lượt dùng/)).toBeInTheDocument();
+    expect(screen.queryByText(/CodexUsageLimitError/)).toBeNull();
   });
 
   it("báo đang chờ Claude bằng câu của máy chủ và có nút Thử lại ngay", async () => {

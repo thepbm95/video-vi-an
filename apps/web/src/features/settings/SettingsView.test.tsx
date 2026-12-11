@@ -133,7 +133,7 @@ describe("SettingsWorkspaceView (Bản quyền nhạc)", () => {
     const outside = Array.from(container.querySelectorAll(":scope > div > section[aria-label]")).map((s) =>
       s.getAttribute("aria-label")
     );
-    expect(outside).toEqual(["Menu món", "Thông tin nhà hàng", "Giọng đọc", "Nhạc", "Bài học đã ghi"]);
+    expect(outside).toEqual(["Menu món", "Thông tin nhà hàng", "Giọng đọc", "Nguồn AI viết kịch bản", "Nhạc", "Bài học đã ghi"]);
     expect(container.querySelector("#menu")).not.toBeNull();
     expectNoBannedWords(container);
   });

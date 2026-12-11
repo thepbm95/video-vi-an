@@ -278,7 +278,7 @@ def download_caption(render_id: uuid.UUID, factory: FactoryDep) -> Response:
         tag_str = " ".join(f"#{str(t).lstrip('#')}" for t in tags if t)
         parts: list[str] = []
         if hook:
-            parts.append(f"Hook: {hook}")
+            parts.append(f"Chữ mở đầu: {hook}")
         if caption:
             parts.append(f"Caption:\n{caption}")
         if tag_str:

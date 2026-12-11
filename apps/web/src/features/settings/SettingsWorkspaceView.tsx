@@ -15,6 +15,7 @@ import VoicesSection from "./VoicesSection";
 import MenuSection from "./MenuSection";
 import RestaurantInfoSection from "./RestaurantInfoSection";
 import SystemSettingsSection from "./SystemSettingsSection";
+import AiProviderSection from "./AiProviderSection";
 import LessonsSection from "./LessonsSection";
 import { useOptionalAuth } from "@/features/auth/AuthContext";
 import {
@@ -145,6 +146,8 @@ export default function SettingsWorkspaceView() {
 
       <VoicesSection />
 
+      {settings && <AiProviderSection settings={settings} onSaved={(saved) => setSettings(saved)} />}
+
       {/* Music Management & Copyright proof */}
       <section
         aria-label="Nhạc"
@@ -186,15 +189,15 @@ export default function SettingsWorkspaceView() {
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <span>{track.title}</span>
                     {isActive ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         Đang kích hoạt
                       </span>
                     ) : track.status === "retired" ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-500 border border-slate-700">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-500 border border-slate-700">
                         Đã ngừng dùng
                       </span>
                     ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
                         Chờ duyệt
                       </span>
                     )}

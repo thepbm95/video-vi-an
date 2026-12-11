@@ -52,7 +52,7 @@ function stamp(iso: string): string {
   return d.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-const BTN = "px-4 py-2 rounded-xl border text-sm font-semibold disabled:opacity-60";
+const BTN = "px-4 py-2 rounded-xl border text-sm font-semibold disabled:opacity-[0.48]";
 
 export default function ClipRow({
   clip,
@@ -135,7 +135,7 @@ export default function ClipRow({
                 aria-label={`Chọn món ${s.dish} cho clip ${caption}`}
                 title={s.snippet ? `Trên clip ghi: ${s.snippet}` : undefined}
                 onClick={() => onToggleSuggestion(s.dish)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-left disabled:opacity-60 ${
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-left disabled:opacity-[0.48] ${
                   on ? "bg-orange-600 border-orange-500 text-white" : "bg-slate-800 border-slate-700 text-slate-100"
                 }`}
               >

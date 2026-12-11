@@ -26,6 +26,7 @@ const mockSearchHits: SceneHitOut[] = [
     quality: 0.95,
     recent_uses: 1,
     keyframe_urls: ["/api/media/kf-hit-1"],
+    verified_dishes: [],
     transcript: "Nước mắm chua ngọt sóng sánh rót đều lên từng miếng nem rán vàng ruộm",
   },
   {
@@ -39,6 +40,7 @@ const mockSearchHits: SceneHitOut[] = [
     quality: 0.90,
     recent_uses: 0,
     keyframe_urls: ["/api/media/kf-hit-2"],
+    verified_dishes: [],
     transcript: "Chấm nem giòn tan, vị đậm đà lan tỏa",
   },
 ];
@@ -70,6 +72,24 @@ describe("SceneSearchView (Tìm kiếm cảnh ngữ nghĩa)", () => {
       expect(screen.getByText("Nước mắm chua ngọt sóng sánh rót đều lên từng miếng nem rán vàng ruộm")).toBeInTheDocument();
     }
   );
+
+  it("ảnh khung hình kết quả tìm cảnh giữ tỉ lệ 9:16", async () => {
+    vi.mocked(api.searchScenes).mockResolvedValue(mockSearchHits);
+
+    render(<SceneSearchView />);
+
+    const searchInput = screen.getByPlaceholderText(/nhập từ khóa hoặc mô tả cảnh quay bằng tiếng việt/i);
+    fireEvent.change(searchInput, { target: { value: sampleQueries[0] } });
+    fireEvent.click(screen.getByRole("button", { name: /tìm cảnh/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/tìm thấy 2 cảnh phù hợp/i)).toBeInTheDocument();
+    });
+
+    const keyframeBox = screen.getAllByAltText("Khung hình cảnh quay")[0].parentElement as HTMLElement;
+    expect(keyframeBox).toHaveClass("aspect-[9/16]");
+    expect(keyframeBox).not.toHaveClass("aspect-video");
+  });
 
   it("hiển thị gợi ý 5 câu tìm kiếm mẫu để nhân viên bấm nhanh", async () => {
     vi.mocked(api.searchScenes).mockResolvedValue(mockSearchHits);
@@ -132,7 +152,7 @@ describe("SceneSearchView (Tìm kiếm cảnh ngữ nghĩa)", () => {
 
     // Điền các trường lọc
     fireEvent.change(screen.getByPlaceholderText("VD: thịt kho, nem"), { target: { value: "thịt kho" } });
-    fireEvent.change(screen.getByPlaceholderText("VD: food_close_up"), { target: { value: "food_close_up" } });
+    fireEvent.change(screen.getByPlaceholderText("VD: cận cảnh món"), { target: { value: "cận cảnh" } });
     fireEvent.change(screen.getByPlaceholderText("Min (s)"), { target: { value: "2" } });
     fireEvent.change(screen.getByPlaceholderText("Max (s)"), { target: { value: "5" } });
     fireEvent.change(screen.getByPlaceholderText("VD: 0 (chưa dùng)"), { target: { value: "1" } });
@@ -145,7 +165,7 @@ describe("SceneSearchView (Tìm kiếm cảnh ngữ nghĩa)", () => {
         q: "thịt kho tàu",
         limit: 20,
         dish: "thịt kho",
-        tag: "food_close_up",
+        tag: "cận cảnh",
         min_duration_ms: 2000,
         max_duration_ms: 5000,
         max_recent_uses: 1,

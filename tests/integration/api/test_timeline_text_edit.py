@@ -213,6 +213,64 @@ def test_edit_text_caption_limit_matches_the_render_schema(env: ApiEnv) -> None:
     assert at_limit.status_code == 200, at_limit.text
 
 
+def _place_every_text(env: ApiEnv, timeline_id: uuid.UUID, placement: dict[str, Any]) -> None:
+    with env.factory() as session:
+        timeline = session.get(Timeline, timeline_id)
+        assert timeline is not None
+        data = dict(timeline.data)
+        tracks = dict(data["tracks"])
+        tracks["text"] = [{**overlay, "placement": placement} for overlay in tracks["text"]]
+        timeline.data = {**data, "tracks": tracks}
+        session.commit()
+
+
+def test_edit_text_checks_the_placement_of_the_overlays(env: ApiEnv) -> None:
+    _seed_menu(env)
+    draft = seed_draft(env)
+    url = f"/api/timelines/{draft.timeline_id}/text"
+    body = {"hook": "Bí quyết gia truyền thơm lừng"}
+
+    _place_every_text(env, draft.timeline_id, {"x": 0.5, "y": 0.5})
+    ok = env.client.patch(url, headers=env.headers, json=body)
+    assert ok.status_code == 200, ok.text
+
+    _place_every_text(env, draft.timeline_id, {"x": 0.5, "y": 0.97})  # in the button area
+    outside = env.client.patch(url, headers=env.headers, json=body)
+    assert outside.status_code == 400
+    assert outside.json()["error"]["code"] == "text_safe_zone"
+
+    _place_every_text(env, draft.timeline_id, {"x": 0.5, "y": 0.5, "rotation": 80})
+    broken = env.client.patch(url, headers=env.headers, json=body)
+    assert broken.status_code == 400
+    assert broken.json()["error"]["code"] == "text_placement"
+    assert "rotation" in broken.json()["error"]["message"]
+
+
+def test_new_hook_is_checked_with_the_placement_of_the_hook_overlay(env: ApiEnv) -> None:
+    _seed_menu(env)
+    draft = seed_draft(env)
+    url = f"/api/timelines/{draft.timeline_id}/text"
+    with env.factory() as session:
+        timeline = session.get(Timeline, draft.timeline_id)
+        assert timeline is not None
+        data = dict(timeline.data)
+        tracks = dict(data["tracks"])
+        # only the hook sits low in the frame (in the button area); the other texts stay put
+        tracks["text"] = [
+            {**o, "placement": {"x": 0.5, "y": 0.97}} if o.get("style") == "hook_primary" else o
+            for o in tracks["text"]
+        ]
+        timeline.data = {**data, "tracks": tracks}
+        session.commit()
+
+    outside = env.client.patch(url, headers=env.headers, json={"hook": "Bí quyết gia truyền"})
+    assert outside.status_code == 400
+    error = outside.json()["error"]
+    assert error["code"] == "text_safe_zone"
+    # the hook check itself sees the placement (not only the later check of every overlay)
+    assert error["message"].startswith("Chữ mở đầu")
+
+
 def test_edit_text_layout_overflow_rejected(env: ApiEnv) -> None:
     _seed_menu(env)
     draft = seed_draft(env)

@@ -265,6 +265,15 @@ def test_the_repair_prompt_keeps_the_old_advice_for_formats_without_dish_items()
     assert render_repair_prompt("gốc", "{}", ["e"], min_dishes=0) == prompt
 
 
+def test_every_repair_prompt_says_which_scene_ids_a_beat_may_list() -> None:
+    """P6-fix: a model that listed a panel or an unused shortlist scene in a beat is told the rule
+    (the timeline prompt itself is at its budget, so the rule is said here)."""
+    for kwargs in ({}, {"min_dishes": 3}, {"compact": True}):
+        prompt = render_repair_prompt("gốc", "{}", ["e"], **kwargs)
+        assert "scene_ids" in prompt and "tracks.video" in prompt
+        assert "không panel" in prompt and "shortlist chưa dùng" in prompt
+
+
 def test_the_repair_prompt_for_top3_never_sends_the_planner_into_the_dead_end() -> None:
     prompt = render_repair_prompt("gốc", "{}", ["e"], min_dishes=3)
     assert "đặt human_review" not in prompt and "hãy bỏ nó" not in prompt

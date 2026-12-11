@@ -12,10 +12,14 @@ import {
   friendlyJobError,
   friendlyText,
   HOOK_MAX_WORDS,
+  humanizeIdeaText,
   ideaReason,
   MENU_MISSING_TEXT,
   pillarLabel,
+  platformLabel,
   renderProgress,
+  sourceQualityLabel,
+  TECHNICAL_CODE,
   videoStatus,
   videoStatusLabel,
 } from "./labels";
@@ -73,7 +77,7 @@ describe("labels: một bộ từ ngữ cho mọi trang", () => {
     expect(findBannedWords("[text_overflow] chữ tràn")).toEqual(["[khoá]"]);
     expect(findBannedWords("3 trùng mã băm")).toEqual(["mã băm"]);
     expect(findBannedWords("Đánh chỉ mục tìm cảnh")).toEqual(["chỉ mục"]);
-    expect(findBannedWords("Trùng file đã có · Chuẩn bị để tìm cảnh")).toEqual([]);
+    expect(findBannedWords("Trùng tệp đã có · Chuẩn bị để tìm cảnh")).toEqual([]);
     expect(
       findBannedWords(
         "Job #1, QC, verdict, evidence, CSRF, cookie, .env, start-lan.ps1, 127.0.0.1, proxy, tunnel, SHA-256, vector, timeline, storyboard, Semantic, JSON"
@@ -246,5 +250,49 @@ describe("labels: phần của video", () => {
     }
     expect(BEAT_ROLE_LABELS.hook).toBe("Mở đầu");
     expect(BEAT_ROLE_LABELS.cta).toBe("Kêu gọi");
+  });
+});
+
+describe("labels: chữ kỹ thuật lọt vào ý tưởng và thẻ clip (D1)", () => {
+  const RAW =
+    "Kể bằng hình và chữ, tắt hoàn toàn âm thanh gốc (keep_source_audio=false), có thể không nhạc. " +
+    "Hook (0–2s): cận đĩa chả cá. Cultural_hook (0–3s): cảnh lối vào. Table (3–24s): bàn đã bày sẵn. " +
+    "Item 1: một món kho. Giữ âm thanh gốc (keep_source_audio=true).";
+
+  it("humanizeIdeaText bỏ keep_source_audio và đổi tên phần video sang tiếng Việt", () => {
+    const out = humanizeIdeaText(RAW);
+    expect(out).not.toMatch(TECHNICAL_CODE);
+    expect(out).not.toContain("keep_source_audio");
+    expect(out).toContain("tắt hoàn toàn âm thanh gốc, có thể không nhạc.");
+    expect(out).toContain("Mở đầu (0–2 giây): cận đĩa chả cá.");
+    expect(out).toContain("Chuyện văn hoá (0–3 giây): cảnh lối vào.");
+    expect(out).toContain("Bày mâm (3–24 giây): bàn đã bày sẵn.");
+    expect(out).toContain("Món 1: một món kho.");
+    expect(out).toContain("Giữ âm thanh gốc.");
+  });
+
+  it("humanizeIdeaText giữ nguyên câu thường và chữ Hook đứng một mình", () => {
+    const plain = "Hook mạnh ở đầu, cận cảnh món ăn nóng hổi.";
+    expect(humanizeIdeaText(plain)).toBe(plain);
+    expect(humanizeIdeaText("")).toBe("");
+  });
+
+  it("humanizeIdeaText không để lọt mã snake_case lạ: bỏ dấu gạch dưới", () => {
+    expect(humanizeIdeaText("Cảnh food_close_up rõ nét")).toBe("Cảnh food close up rõ nét");
+    expect(humanizeIdeaText("Cảnh table_setting")).not.toMatch(TECHNICAL_CODE);
+  });
+
+  it("platformLabel và sourceQualityLabel: nhãn Việt, không bao giờ trả mã thô", () => {
+    expect(platformLabel("tiktok")).toBe("TikTok");
+    expect(platformLabel("manual")).toBe("Tải lên thủ công");
+    expect(platformLabel("something_new")).toBe("Nguồn khác");
+    expect(sourceQualityLabel("original")).toBe("Bản gốc");
+    expect(sourceQualityLabel("platform_ok")).toBe("Bản tải từ mạng, đủ nét");
+    expect(sourceQualityLabel("platform_low")).toBe("Bản tải từ mạng, kém nét");
+    expect(sourceQualityLabel("unknown")).toBe("Chưa rõ");
+    expect(sourceQualityLabel("1080p")).toBe("Chưa rõ");
+    for (const key of ["original", "platform_ok", "platform_low", "unknown", "x_y"]) {
+      expect(sourceQualityLabel(key)).not.toMatch(TECHNICAL_CODE);
+    }
   });
 });

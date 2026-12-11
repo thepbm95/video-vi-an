@@ -9,7 +9,10 @@ undecodable render is a failed report (`unplayable`). Error codes (each blocks t
   (the window applies to the script: the end card, `end_card_ms`, is subtracted;
   `duration_mismatch` compares with the expected length, card included),
   `duration_mismatch`, `av_desync`;
-- `black_frames` (a `blackdetect` segment of at least `qc_black_min_ms`), `audio_clipped`
+- `black_edge` (a black band of at least 30 % of the height along the top or bottom of the
+  picture while the rest is lit: `qc/black_edge.py`; along a side it is only a warning);
+- `black_frames` (a `blackdetect` segment of at least `qc_black_min_ms`, about one frame; the
+  dip of a deliberate `fade_black` transition is not one: `_dip_windows`), `audio_clipped`
   (peak at 0 dBFS), `audio_silent` (a silent track; only a warning for an explicit silent export,
   `Settings.render_allow_silent`, of a render with no source audio, music or voice-over);
 - `text_overflow` (an overlay no longer fits the safe zone, or runs past the video; the layout
@@ -38,8 +41,10 @@ from vian_studio.media.ffmpeg import (
 )
 from vian_studio.media.probe import MediaInfo, parse_probe_output
 from vian_studio.planning.schemas import Timeline
+from vian_studio.qc.black_edge import HEIGHT, SAMPLE_FPS, WIDTH, black_edges
 from vian_studio.rendering.audio_policy import silent_export_allowed
 from vian_studio.rendering.filtergraph import RenderQuality, profile_for
+from vian_studio.rendering.look_layout import text_box
 from vian_studio.rendering.subtitles import (
     ApproxMeasure,
     PillowMeasure,
@@ -55,6 +60,7 @@ CLIP_PEAK_DB = -0.1
 SILENT_MEAN_DB = -70.0
 LOUDNESS_RANGE_LUFS = (-26.0, -9.0)
 BLACK_PIXEL_THRESHOLD = 0.10
+DIP_SLACK_MS = 100  # around a fade_black window: encoder/frame rounding
 SILENCE_NOISE_DB = -50
 
 _BLACK = re.compile(r"black_start:(?P<start>[\d.]+)\s+black_end:(?P<end>[\d.]+)")
@@ -67,6 +73,10 @@ _HIST0 = re.compile(r"histogram_0db:\s*(?P<n>\d+)")
 _LUFS = re.compile(r"I:\s*(?P<v>-?[\d.]+|-?inf)\s*LUFS")
 
 Severity = Literal["error", "warning"]
+
+
+def _inside_any(segment: dict[str, int], windows: list[tuple[int, int]]) -> bool:
+    return any(lo <= segment["start_ms"] and segment["end_ms"] <= hi for lo, hi in windows)
 
 
 @dataclass(frozen=True)
@@ -145,7 +155,10 @@ class TechnicalQcService:
         self.tools = tools
         if layouter is None:
             font = find_font(settings)
-            layouter = TextLayouter(PillowMeasure(font) if font is not None else ApproxMeasure())
+            layouter = TextLayouter(
+                PillowMeasure(font) if font is not None else ApproxMeasure(),
+                balance=settings.render_text_looks,
+            )
         self.layouter = layouter
 
     def check(
@@ -177,7 +190,8 @@ class TechnicalQcService:
         if voiceover is not None:
             # the voice-over belongs to the script: it must end before the end card starts
             self._voiceover(found, voiceover, info.duration_ms - end_card_ms)
-        self._analysis(found, metrics, path, info, silent_ok)
+        self._analysis(found, metrics, path, info, silent_ok, timeline)
+        self._black_edge(found, metrics, path)
         return TechnicalQcReport(tuple(found), metrics)
 
     # ------------------------------------------------------------------ probe
@@ -290,8 +304,9 @@ class TechnicalQcService:
         # than the planned timeline, and the renderer clamps text to the rendered end. Text is
         # only late when it runs past the planned timeline (or past the file, whichever is longer).
         limit_ms = max(duration_ms, timeline.duration_ms)
+        looks = self.settings.render_text_looks  # a drawn look: its picture's box
         for index, overlay in enumerate(timeline.tracks.text):
-            layout = self.layouter.layout(overlay.text, overlay.style, overlay.position)
+            layout = text_box(overlay, timeline.font_pack, looks, self.layouter)
             if not layout.fits:
                 found.append(
                     QcFinding(
@@ -335,7 +350,60 @@ class TechnicalQcService:
                 )
             )
 
+    # ------------------------------------------------------------------ black band along an edge
+    def _black_edge(self, found: list[QcFinding], metrics: dict[str, Any], path: Path) -> None:
+        """A frame with a black band (30 % or more) along an edge and the rest lit: the first frame
+        of a clip that opens on a black half, a picture that did not fill its slot. A file that
+        cannot be read again is left to `_analysis`, which has already said so."""
+        args = [
+            self.tools.ffmpeg, "-nostdin", "-hide_banner", "-v", "error",
+            *SAFE_INPUT_ARGS, "-i", str(path), "-an",
+            "-vf", f"fps={SAMPLE_FPS},scale={WIDTH}:{HEIGHT}:flags=area,format=gray",
+            "-f", "rawvideo", "-",
+        ]  # fmt: skip
+        try:
+            frames = run_tool(args, timeout=self.settings.render_timeout_s, paths=(path,))
+        except (MediaCommandError, MediaToolTimeoutError):
+            return
+        bands = black_edges(frames)
+        metrics["black_edges"] = [band.to_json() for band in bands]
+        # A band along the top or bottom is a picture that did not fill its slot (an error). One
+        # along a side only warns: a 3D scene on a dark stage (the flying pictures) has them.
+        for severity, wanted in (("error", ("top", "bottom")), ("warning", ("left", "right"))):
+            mine = [band for band in bands if band.edge in wanted]
+            if mine:
+                first = mine[0]
+                found.append(
+                    QcFinding(
+                        "black_edge",
+                        "error" if severity == "error" else "warning",
+                        f"{len(mine)} frame run(s) with a black band along the {first.edge} edge "
+                        f"({round(first.share * 100)} % of the picture); the first spans "
+                        f"{first.start_ms}-{first.end_ms} ms",
+                        first.start_ms,
+                    )
+                )
+
     # ------------------------------------------------------------------ analysis pass
+    def _dip_windows(self, timeline: Timeline | None) -> list[tuple[int, int]]:
+        """Where a deliberate `fade_black` transition may be fully black: from just before the
+        boundary with the next clip to its (at most `render_dissolve_ms`) overlap and a little
+        more. A black segment inside one is the dip, not a defect; anywhere else it is."""
+        if timeline is None:
+            return []
+        clips = timeline.tracks.video
+        return [
+            (
+                clip.timeline_in_ms + clip.duration_ms - DIP_SLACK_MS,
+                clip.timeline_in_ms
+                + clip.duration_ms
+                + self.settings.render_dissolve_ms
+                + DIP_SLACK_MS,
+            )
+            for clip in clips[:-1]
+            if clip.transition_out == "fade_black"
+        ]
+
     def _analysis(
         self,
         found: list[QcFinding],
@@ -343,6 +411,7 @@ class TechnicalQcService:
         path: Path,
         info: MediaInfo,
         silent_ok: bool,
+        timeline: Timeline | None = None,
     ) -> None:
         args = [
             self.tools.ffmpeg, "-nostdin", "-hide_banner", "-v", "info",
@@ -370,10 +439,13 @@ class TechnicalQcService:
             )
             return
 
-        blacks = [
+        segments = [
             {"start_ms": _ms(m["start"]), "end_ms": _ms(m["end"])} for m in _BLACK.finditer(text)
         ]
+        windows = self._dip_windows(timeline)
+        blacks = [s for s in segments if not _inside_any(s, windows)]
         metrics["black_segments"] = blacks
+        metrics["black_dips"] = [s for s in segments if _inside_any(s, windows)]
         if blacks:
             first = blacks[0]
             found.append(

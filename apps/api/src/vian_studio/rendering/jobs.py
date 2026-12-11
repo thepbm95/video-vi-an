@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from vian_studio.ai.factory import build_provider, settings_with_ai_provider
 from vian_studio.brand.evidence import EvidenceResolver
 from vian_studio.config import Settings
 from vian_studio.domain.enums import JobKind, RenderStatus
@@ -37,7 +38,6 @@ from vian_studio.jobs.service import JobService
 from vian_studio.media.ffmpeg import MediaToolNotFoundError, resolve_tools
 from vian_studio.models import Job, RenderJob
 from vian_studio.models.base import utcnow
-from vian_studio.planning.claude_client import ClaudeCliClient
 from vian_studio.planning.service import ClaudePlanner
 from vian_studio.qc.editorial import EditorialQcService
 from vian_studio.qc.technical import (
@@ -130,7 +130,7 @@ def _optional_transcriber(settings: Settings) -> Transcriber | None:
 
 
 def build_render_services(ctx: JobContext) -> RenderServices:
-    """Default wiring: the real FFmpeg tools, the voice-over service, Claude via its CLI."""
+    """Default wiring: the real FFmpeg tools, the voice-over service, the configured AI provider."""
     settings, factory = ctx.settings, ctx.session_factory
     try:
         tools = resolve_tools(settings)
@@ -146,7 +146,13 @@ def build_render_services(ctx: JobContext) -> RenderServices:
         ),
         technical=TechnicalQcService(settings, tools),
         editorial=EditorialQcService(
-            settings, factory, ClaudePlanner(ClaudeCliClient(settings), settings), tools, jobs
+            settings,
+            factory,
+            ClaudePlanner(
+                build_provider(settings_with_ai_provider(settings, factory), role="qc"), settings
+            ),
+            tools,
+            jobs,
         ),
         jobs=jobs,
     )

@@ -30,6 +30,9 @@ class LineageScene(BaseModel):
     # The owner confirmed the dishes of this scene ("Xác nhận món"): `dishes` then holds those
     # (plus the dishes the script's own claims name), not what the tags and text suggest.
     owner_confirmed: bool = False
+    # The picture itself shows text (a sign, a price, a caption burned into the clip): the scene
+    # has OCR spans with words in them. The transcript (what is said) does not count.
+    has_source_text: bool = False
 
 
 class LineagePanel(BaseModel):
@@ -161,6 +164,9 @@ def _scene_view(
 ) -> LineageScene:
     return LineageScene(
         owner_confirmed=scene.id in confirmed,
+        has_source_text=any(
+            isinstance(span, dict) and str(span.get("text", "")).strip() for span in scene.ocr or []
+        ),
         id=scene.id,
         start_ms=scene.start_ms,
         end_ms=scene.end_ms,

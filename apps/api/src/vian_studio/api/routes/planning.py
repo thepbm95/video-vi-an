@@ -2,13 +2,14 @@
 
 import hashlib
 import json
+import logging
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,7 @@ from vian_studio.api.dependencies import AuditDep, FactoryDep, PrincipalDep, Set
 from vian_studio.api.errors import ApiError, conflict, not_found
 from vian_studio.api.lineage import Lineage, build_lineage, timeline_clips
 from vian_studio.api.queueing import queue_job
+from vian_studio.api.routes.storyboard import coverage_summary, storyboard_cards
 from vian_studio.api.schemas import JobOut
 from vian_studio.api.uploads import AUDIO_TYPES, latest_upload, locate_upload, relative_to_root
 from vian_studio.domain.enums import (
@@ -26,6 +28,8 @@ from vian_studio.domain.enums import (
     RenderStatus,
     TimelineValidationStatus,
 )
+from vian_studio.feedback_events.schemas import FeedbackEventIn
+from vian_studio.feedback_events.service import record_feedback_event
 from vian_studio.intelligence.eligibility import READY_SOURCE_STATUSES
 from vian_studio.models import Concept, Job, RenderJob, Script, SourceVideo, Timeline
 from vian_studio.models.base import utcnow
@@ -38,20 +42,25 @@ from vian_studio.planning.schemas import (
     MAX_CAPTION_CHARS,
     MAX_HOOK_WORDS,
     MAX_VOICEOVER_LINES,
+    USER_IDEA_MAX_CHARS,
     VOICEOVER_MS_PER_WORD,
+    Placement,
     _words,
     voiceover_lines,
 )
-from vian_studio.rendering.validator import approved_menu_terms, find_font
+from vian_studio.planning.scripting import put_back, scripting_job_of
+from vian_studio.rendering.jobs import render_job_spec
 from vian_studio.rendering.subtitles import (
     POSITION_ANCHORS,
     ApproxMeasure,
     PillowMeasure,
     TextLayouter,
+    find_font,
 )
-from vian_studio.rendering.jobs import render_job_spec
+from vian_studio.rendering.validator import approved_menu_terms
 
 router = APIRouter(tags=["planning"])
+logger = logging.getLogger(__name__)
 
 
 class SourceScopeIn(BaseModel):
@@ -108,6 +117,24 @@ class GenerateIn(BaseModel):
     format: FormatKey | None = None
     # Nguồn clip; None or mode "all" = every clip.
     source_scope: SourceScopeIn | None = None
+    # True (default) = today's flow: ideas, then the script (timeline) of the first idea that fits.
+    # False = stop after the shortlist and ask for the storyboard of the first idea that fits.
+    auto_script: bool = True
+    # The owner's own idea, in their words: the planner completes it instead of inventing ideas.
+    # None (absent) = today's flow; a blank or over-long text is refused.
+    user_idea: Annotated[str, Field(max_length=USER_IDEA_MAX_CHARS)] | None = None
+
+    @field_validator("user_idea")
+    @classmethod
+    def _idea_not_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text:
+            raise ValueError("Ý tưởng đang trống. Gõ ý tưởng, hoặc bỏ ô này để AI tự nghĩ.")
+        if len(text) > USER_IDEA_MAX_CHARS:
+            raise ValueError(f"Ý tưởng dài quá {USER_IDEA_MAX_CHARS} ký tự. Gõ ngắn lại.")
+        return text
 
     @field_validator("source_caption_prefix")
     @classmethod
@@ -132,6 +159,15 @@ class ConceptOut(BaseModel):
     score: float | None = None
     # Kiểu video of the idea (a legacy idea reads as its pillar's format).
     format: FormatKey | None = None
+    # The storyboard of the idea, when it has one: the picture of its first shot, how many shots
+    # and how many seconds (the card of the storyboard step).
+    cover_url: str | None = None
+    shot_count: int | None = None
+    duration_seconds: float | None = None
+    # The library check of an idea that came with its shots: is every shot covered, how many are
+    # missing (null when it was never checked).
+    coverage_ok: bool | None = None
+    coverage_missing: int | None = None
     created_at: datetime
 
 
@@ -180,6 +216,9 @@ class EditTextIn(BaseModel):
 
 
 class TimelineDetail(TimelineSummary):
+    # The version of the stored script: a hand edit that moves overlays sends it back and is
+    # refused when somebody saved another change since (PATCH /timelines/{id}/overlays).
+    updated_at: datetime | None = None
     caption: str | None = None
     hashtags: list[str]
     data: dict[str, Any]
@@ -298,13 +337,13 @@ def validate_render_gates(session: Session, timeline: Timeline) -> None:
     if concept_needs_review(report):
         raise conflict(
             "concept_needs_review",
-            "Ý tưởng đang chờ người duyệt (concept-review/approve) trước khi dựng.",
+            "Ý tưởng đang chờ bạn xác nhận trước khi dựng.",
         )
     if blocked:
         raise conflict(
             "claims_need_review",
-            f"Có {len(blocked)} claim đang chờ duyệt (vị trí {blocked}); "
-            "hãy duyệt hoặc sửa trước khi dựng.",
+            f"Có {len(blocked)} mục đang chờ xác nhận (vị trí {blocked}); "
+            "hãy xác nhận hoặc sửa trước khi dựng.",
         )
 
 
@@ -379,7 +418,12 @@ def generate_concepts(
     if scope_payload is not None and scope_payload["mode"] == "pick":
         _check_picked_sources(factory, [uuid.UUID(i) for i in scope_payload["source_ids"]])
     payload: dict[str, Any] = {"pillar": body.pillar} if body.pillar else {}
-    if body.drafts > 1:
+    if not body.auto_script:
+        payload["auto_script"] = False  # absent = true: the old payload is unchanged byte for byte
+    if body.user_idea:
+        payload["user_idea"] = body.user_idea
+    # A storyboard run (and a typed idea) plans one idea: several drafts make no sense for it.
+    if body.drafts > 1 and body.auto_script and not body.user_idea:
         payload["drafts"] = body.drafts
     if body.source_caption_prefix:
         payload["source_caption_prefix"] = body.source_caption_prefix
@@ -408,7 +452,13 @@ def generate_concepts(
         kind=JobKind.CONCEPT_GENERATE,
         payload=payload,
         dedupe_key=f"manual:{body.pillar or 'mix'}"
-        + (f":{body.drafts}" if body.drafts > 1 else "")
+        + (":storyboard" if not body.auto_script else "")
+        + (f":{body.drafts}" if body.drafts > 1 and body.auto_script and not body.user_idea else "")
+        + (
+            f":idea-{hashlib.sha256(body.user_idea.encode()).hexdigest()[:16]}"
+            if body.user_idea
+            else ""
+        )
         + scope_key,
         subject_type="concept",
         subject_id=None,
@@ -418,7 +468,35 @@ def generate_concepts(
             "source_caption_prefix": body.source_caption_prefix,
             "format": body.format,
             "source_scope": scope_payload,
+            **({"auto_script": False} if not body.auto_script else {}),
+            **({"user_idea": body.user_idea} if body.user_idea else {}),
         },
+    )
+
+
+def _script_holder_active(session: Session, concept: Concept) -> bool:
+    """Is the job that holds this SCRIPTING idea still queued or running? An idea that names no
+    holder (an older build) counts as held by any queued or running concept job of its own."""
+    holder = scripting_job_of(concept)
+    if holder is not None:
+        job = session.get(Job, holder)
+        return job is not None and job.status in (JobStatus.QUEUED, JobStatus.RUNNING)
+    return _script_job_active(session, concept.id)
+
+
+def _script_job_active(session: Session, concept_id: uuid.UUID) -> bool:
+    """A queued or running concept job for this idea (its script, storyboard or revision)."""
+    return (
+        session.scalar(
+            select(Job.id)
+            .where(
+                Job.kind == JobKind.CONCEPT_GENERATE,
+                Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+                Job.dedupe_key.contains(str(concept_id)),
+            )
+            .limit(1)
+        )
+        is not None
     )
 
 
@@ -426,11 +504,24 @@ def generate_concepts(
 def script_concept(
     concept_id: uuid.UUID, factory: FactoryDep, audit: AuditDep, who: PrincipalDep
 ) -> JobOut:
-    """Queue the script of an idea that was proposed but never scripted (one Claude call)."""
+    """Queue the script of an idea that was proposed but never scripted (one Claude call).
+    An idea left SCRIPTING with no job queued or running (its job died before it could put the
+    idea back) is put back first, so it can be scripted again."""
     with factory() as session:
         concept = session.get(Concept, concept_id)
         if concept is None:
             raise not_found("ý tưởng")
+        if concept.status is ConceptStatus.SCRIPTING and not _script_holder_active(
+            session, concept
+        ):
+            back = put_back(session, concept)
+            session.commit()
+            if back is not None:
+                logger.warning(
+                    "idea %s was stuck in scripting with no job; back to %s",
+                    concept_id,
+                    back.value,
+                )
         if concept.status is not ConceptStatus.PROPOSED:
             raise conflict(
                 "concept_not_proposed",
@@ -456,9 +547,12 @@ def list_concepts(
     factory: FactoryDep, limit: Annotated[int, Query(ge=1, le=200)] = 50
 ) -> list[ConceptOut]:
     with factory() as session:
-        rows = session.scalars(
-            select(Concept).order_by(Concept.created_at.desc(), Concept.id).limit(limit)
+        rows = list(
+            session.scalars(
+                select(Concept).order_by(Concept.created_at.desc(), Concept.id).limit(limit)
+            )
         )
+        cards = storyboard_cards(session, rows)
         return [
             ConceptOut(
                 id=c.id,
@@ -467,6 +561,11 @@ def list_concepts(
                 status=c.status,
                 score=c.score,
                 format=_format_key(format_of(c.data, c.pillar.value)),
+                cover_url=cards[c.id][0] if c.id in cards else None,
+                shot_count=cards[c.id][1] if c.id in cards else None,
+                duration_seconds=cards[c.id][2] if c.id in cards else None,
+                coverage_ok=coverage_summary(c.data)[0],
+                coverage_missing=coverage_summary(c.data)[1],
                 created_at=c.created_at,
             )
             for c in rows
@@ -599,6 +698,7 @@ def _timeline_detail(
 ) -> TimelineDetail:
     return TimelineDetail(
         **summarize(session, timeline, script).model_dump(),
+        updated_at=timeline.updated_at,
         caption=data.get("caption"),
         hashtags=[str(tag) for tag in data.get("hashtags") or []],
         data=data,
@@ -619,6 +719,21 @@ def get_timeline(timeline_id: uuid.UUID, factory: FactoryDep) -> TimelineDetail:
         return _timeline_detail(session, timeline, script, data)
 
 
+def _overlay_placement(overlay: dict[str, Any], idx: int) -> Placement | None:
+    """The stored placement of a text overlay (None when it has none); a malformed one is a 400."""
+    if overlay.get("placement") is None:
+        return None
+    try:
+        return Placement.model_validate(overlay["placement"])
+    except ValidationError as exc:
+        raise ApiError(
+            400,
+            "text_placement",
+            f"Vị trí/cỡ/độ xoay của văn bản tại vị trí {idx} không hợp lệ: "
+            f"{'.'.join(str(part) for part in exc.errors()[0]['loc'])}.",
+        ) from exc
+
+
 @router.patch("/timelines/{timeline_id}/text", response_model=TimelineDetail)
 def edit_timeline_text(
     timeline_id: uuid.UUID,
@@ -631,7 +746,7 @@ def edit_timeline_text(
     """Sửa trực tiếp hook/caption của một timeline/script khi chưa được duyệt."""
     if body.hook is None and body.caption is None and body.voiceover_script is None:
         raise ApiError(
-            400, "empty_edit", "Cần cung cấp hook, caption hoặc lời đọc để chỉnh sửa."
+            400, "empty_edit", "Cần cung cấp chữ mở đầu, caption hoặc lời đọc để chỉnh sửa."
         )
 
     new_hook = body.hook.strip() if body.hook is not None else None
@@ -644,15 +759,15 @@ def edit_timeline_text(
 
     if new_hook is not None:
         if not new_hook:
-            raise ApiError(400, "blank_hook", "Hook không được để trống.")
+            raise ApiError(400, "blank_hook", "Chữ mở đầu không được để trống.")
         if len(new_hook) > 160:
-            raise ApiError(400, "hook_too_long", "Hook vượt quá độ dài tối đa 160 ký tự.")
+            raise ApiError(400, "hook_too_long", "Chữ mở đầu vượt quá độ dài tối đa 160 ký tự.")
         words_count = _words(new_hook)
         if words_count > MAX_HOOK_WORDS:
             raise ApiError(
                 400,
                 "hook_too_many_words",
-                f"Câu hook có {words_count} từ; tối đa {MAX_HOOK_WORDS} từ.",
+                f"Chữ mở đầu có {words_count} từ; tối đa {MAX_HOOK_WORDS} từ.",
             )
 
     if new_caption is not None:
@@ -669,9 +784,7 @@ def edit_timeline_text(
         if not new_voiceover:
             raise ApiError(400, "blank_voiceover_script", "Lời đọc không được để trống.")
         if len(new_voiceover) > 300:
-            raise ApiError(
-                400, "invalid_voiceover", "Lời đọc vượt quá độ dài tối đa 300 ký tự."
-            )
+            raise ApiError(400, "invalid_voiceover", "Lời đọc vượt quá độ dài tối đa 300 ký tự.")
 
     with factory() as session:
         timeline = session.get(Timeline, timeline_id)
@@ -696,9 +809,9 @@ def edit_timeline_text(
             )
 
         data = dict(timeline.data) if isinstance(timeline.data, dict) else {}
-        old_voiceover: dict[str, Any] = (
-            ((data.get("tracks") or {}).get("audio") or {}).get("voiceover") or {}
-        )
+        old_voiceover: dict[str, Any] = ((data.get("tracks") or {}).get("audio") or {}).get(
+            "voiceover"
+        ) or {}
         if new_voiceover is not None:
             if not old_voiceover.get("enabled"):
                 raise ApiError(
@@ -722,7 +835,7 @@ def edit_timeline_text(
         check_hook = new_hook if new_hook is not None else data.get("hook", "")
         check_caption = new_caption if new_caption is not None else data.get("caption", "")
 
-        checked = [("hook", check_hook), ("caption", check_caption)]
+        checked = [("chữ mở đầu", check_hook), ("caption", check_caption)]
         if new_voiceover is not None:
             checked.append(("lời đọc", new_voiceover))
         for field_label, field_text in checked:
@@ -731,7 +844,8 @@ def edit_timeline_text(
                 raise ApiError(
                     400,
                     "undeclared_dish_name",
-                    f"Tên món '{undeclared[0]}' xuất hiện trong {field_label} nhưng chưa có claim xác thực tương ứng.",
+                    f"Tên món '{undeclared[0]}' xuất hiện trong {field_label} "
+                    "nhưng chưa được xác thực tương ứng.",
                 )
 
         before = {
@@ -741,15 +855,34 @@ def edit_timeline_text(
         }
 
         font = find_font(settings)
-        layouter = TextLayouter(PillowMeasure(font) if font is not None else ApproxMeasure())
+        layouter = TextLayouter(
+            PillowMeasure(font) if font is not None else ApproxMeasure(),
+            balance=settings.render_text_looks,
+        )
 
         if new_hook is not None:
-            hook_layout = layouter.layout(new_hook, "hook_primary")
+            # the new hook takes the place of the hook overlay: it is checked where that one sits
+            hook_overlay: dict[str, Any] = next(
+                (
+                    o
+                    for o in (data.get("tracks") or {}).get("text") or []
+                    if o.get("style") == "hook_primary" and o.get("start_ms") == 0
+                ),
+                {},
+            )
+            hook_position = hook_overlay.get("position")
+            hook_layout = layouter.layout(
+                new_hook,
+                "hook_primary",
+                hook_position if hook_position in POSITION_ANCHORS else None,
+                _overlay_placement(hook_overlay, 0),
+            )
             if not hook_layout.fits:
                 raise ApiError(
                     400,
                     "text_safe_zone",
-                    f"Câu hook không vừa vùng an toàn trên khung hình: {'; '.join(hook_layout.problems)}",
+                    f"Chữ mở đầu không vừa vùng an toàn trên khung hình: "
+                    f"{'; '.join(hook_layout.problems)}",
                 )
 
         if new_hook is not None:
@@ -799,8 +932,12 @@ def edit_timeline_text(
                     f"Văn bản tại vị trí {idx} có thời gian không hợp lệ ({ostart}-{oend} ms trên bản nháp {total_duration} ms).",
                 )
             oposition = overlay.get("position")
+            oplacement = _overlay_placement(overlay, idx)
             olayout = layouter.layout(
-                otext, ostyle, oposition if oposition in POSITION_ANCHORS else None
+                otext,
+                ostyle,
+                oposition if oposition in POSITION_ANCHORS else None,
+                oplacement,
             )
             if not olayout.fits:
                 raise ApiError(
@@ -826,10 +963,39 @@ def edit_timeline_text(
         invalidated_ids: list[str] = []
         for r in renders:
             r.status = RenderStatus.REVISION_REQUESTED
-            r.last_error = "Nội dung hook/caption đã được chỉnh sửa; cần dựng lại bản mới."
+            r.last_error = "Nội dung chữ mở đầu/caption đã được chỉnh sửa; cần dựng lại bản mới."
             r.status_changed_at = now
             r.updated_at = now
             invalidated_ids.append(str(r.id))
+
+        # What the owner changed in the wording, one text_edit per field that really changed (the
+        # lessons learn from the words; an edit to the same words teaches nothing).
+        changed = [
+            (target, old, new)
+            for target, old, new in (
+                ("hook", before["hook"], new_hook),
+                ("caption", before["caption"], new_caption),
+                ("voiceover", before["voiceover_script"], new_voiceover),
+            )
+            if new is not None and new != old
+        ]
+        batch = uuid.uuid4() if len(changed) > 1 else None
+        for number, (target, old, new) in enumerate(changed):
+            row = record_feedback_event(
+                session,
+                FeedbackEventIn(
+                    source="editor",
+                    kind="text_edit",
+                    concept_id=script.concept_id,
+                    timeline_id=timeline_id,
+                    target_ref=target,
+                    before={"text": old},
+                    after={"text": new},
+                    batch_id=batch,
+                ),
+                who,
+            )
+            row.created_at = now + timedelta(microseconds=number)  # the clock can be coarse
 
         audit.record(
             who,

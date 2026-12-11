@@ -39,6 +39,18 @@ describe("SystemSettingsSection (chỉ sửa khoá worker thật sự dùng)", (
     expect(within(fps).queryByRole("spinbutton")).not.toBeInTheDocument();
   });
 
+  it("khoá nguồn AI (ai_provider...) không lặp lại ở danh sách chỉ đọc vì đã có khối riêng", () => {
+    const withAi: SettingsOut = {
+      ...baseSettings,
+      effective: { ...baseSettings.effective, ai_provider: "claude", ai_provider_label: "Claude", ai_provider_experimental: false },
+    };
+    render(<SystemSettingsSection settings={withAi} />);
+    expect(screen.getByText("render_fps")).toBeInTheDocument();
+    for (const key of ["ai_provider", "ai_provider_label", "ai_provider_experimental"]) {
+      expect(screen.queryByText(key)).not.toBeInTheDocument();
+    }
+  });
+
   it("hiện chế độ âm thanh hiện hành (chỉ đọc) kèm chú thích xuất không nhạc", () => {
     render(<SystemSettingsSection settings={baseSettings} />);
     const panel = screen.getByRole("region", { name: /chế độ âm thanh/i });

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, Film, FolderOpen, Settings, Sparkles, LogOut, User } from "lucide-react";
+import { Clapperboard, Film, FolderOpen, Settings, LogOut, User } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import { useAuth } from "@/features/auth/AuthContext";
 
 const NAV_ITEMS = [
@@ -21,14 +22,14 @@ export default function Navigation() {
     .sort((a, b) => b.length - a.length)[0];
 
   return (
-    <header className="sticky top-0 z-50 bg-slate-900/90 backdrop-blur-md border-b border-slate-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-50 bg-slate-900/90 backdrop-blur-md border-b border-ed-line">
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-y-2 min-h-16 py-2">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5 group">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-orange-500 flex items-center justify-center text-white shadow-lg shadow-orange-500/20 group-hover:scale-105 transition-transform">
-                <Sparkles className="w-5 h-5" />
-              </div>
+              <span className="group-hover:scale-105 transition-transform">
+                <BrandMark size={40} />
+              </span>
               <div>
                 <span className="text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
                   Vị An <span className="text-xs px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400 font-medium border border-orange-500/20">Studio</span>

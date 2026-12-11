@@ -68,6 +68,7 @@ from vian_studio.intelligence.protocols import (
     TranscriptWord,
     normalize_vector,
 )
+from vian_studio.intelligence.regions import RegionsFactory, build_regions_stage
 from vian_studio.intelligence.text import normalize_text
 from vian_studio.intelligence.transcriber import build_transcriber
 from vian_studio.jobs.runner import sanitize_error
@@ -468,7 +469,48 @@ def _hide_paths(message: str, settings: Settings) -> str:
     return sanitize_error(message)
 
 
-def make_source_index_handler(adapters: AdapterFactory = build_adapters) -> JobHandler:
+def _run_regions(ctx: JobContext, source_id: uuid.UUID, regions: RegionsFactory) -> dict[str, Any]:
+    """Regions stage result for the job output; its failures never fail the index job."""
+    try:
+        stage = regions(ctx.settings, ctx.session_factory)
+        return {"regions": stage.run_source(source_id).to_payload()}
+    except IntelligenceDependencyError as exc:
+        return {"regions_skipped": sanitize_error(str(exc))}
+    except Exception as exc:
+        logger.exception("regions for source %s failed", source_id)
+        return {"regions_error": _hide_paths(f"{type(exc).__name__}: {exc}", ctx.settings)}
+
+
+def _recheck_flow_idea(
+    ctx: JobContext, source_id: uuid.UUID, embedder: Any
+) -> dict[str, Any] | None:
+    """A clip made with Flow (or an animated scene made for an idea, J4) is now searchable: look at
+    the idea it was made for again (W2) and, when a Flow clip was made for a place in a script, put
+    it there (W3). None for any other clip. Never
+    raises: the index is done, the re-check and the insert only add a note."""
+    from vian_studio.brand.evidence import EvidenceResolver
+    from vian_studio.flow.intake import (
+        insert_after_flow_import,
+        made_clip_concept_id,
+        recheck_after_flow_import,
+    )
+    from vian_studio.intelligence.scene_search import SceneSearchService
+
+    with ctx.session_factory() as session:
+        row = session.get(SourceVideo, source_id)
+        if row is None or row.origin is None or made_clip_concept_id(row.extracted_meta) is None:
+            return None
+    search = SceneSearchService(ctx.settings, ctx.session_factory, embedder)
+    resolver = EvidenceResolver(ctx.settings, ctx.session_factory)
+    note = recheck_after_flow_import(ctx.settings, ctx.session_factory, search, resolver, source_id)
+    placed = insert_after_flow_import(ctx.settings, ctx.session_factory, resolver, source_id)
+    return note if placed is None else {**note, "timeline_insert": placed}
+
+
+def make_source_index_handler(
+    adapters: AdapterFactory = build_adapters,
+    regions: RegionsFactory = build_regions_stage,
+) -> JobHandler:
     """`JobKind.SOURCE_INDEX` handler factory. Payload: `{"source_id": "<uuid>"}`.
 
     Idempotent (`SceneIndexer.index_source`). Error mapping:
@@ -477,6 +519,11 @@ def make_source_index_handler(adapters: AdapterFactory = build_adapters) -> JobH
     - other ML runtime failures (`RuntimeError` from torch/CTranslate2, `ValueError` from a bad
       model output) -> terminal `JobError` "ML runtime error: ..." with data_root paths hidden.
     The source status is never changed (it stays `indexed`).
+
+    With `Settings.import_regions` on, the pass ends with the regions stage
+    (intelligence/regions.py): its numbers go to the result as `regions`; if it cannot run, the
+    reason goes to `regions_skipped` (missing `ml` extra) or `regions_error`, and the index job
+    still succeeds.
     """
 
     def handle_source_index(ctx: JobContext) -> dict[str, Any]:
@@ -502,7 +549,13 @@ def make_source_index_handler(adapters: AdapterFactory = build_adapters) -> JobH
                 ocr=selected.ocr,
             )
             result, passes = indexer.index_source_settled(source_id)
-            return {**result.to_payload(), "passes": passes}
+            output = {**result.to_payload(), "passes": passes}
+            if ctx.settings.import_regions:
+                output.update(_run_regions(ctx, source_id, regions))
+            note = _recheck_flow_idea(ctx, source_id, selected.embedder)
+            if note is not None:
+                output["flow_recheck"] = note
+            return output
         except IntelligenceDependencyError as exc:
             raise JobError(sanitize_error(str(exc))) from exc
         except NotFoundError as exc:

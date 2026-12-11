@@ -198,7 +198,10 @@ def test_every_word_has_its_own_drawtext_file_and_the_text_never_enters_the_grap
         assert staged == [w.text for w in word_boxes(plan.layouts[index], MEASURE)]
         assert f"overlay_{index:02d}.txt" not in {f.name for f in plan.staged}
         assert not any(word in plan.filter_graph for word in text.split() if len(word) > 3)
-    assert plan.filter_graph.count("drawbox=") == 2  # one fixed box per overlay
+    for index in range(2):  # the box grows with the chunks (test_box_first), then is the block's
+        layout = plan.layouts[index]
+        whole = f"drawbox=x={layout.left}:y={layout.top}:w={layout.width}:h={layout.height}:"
+        assert whole in plan.filter_graph
 
 
 def test_chunks_enter_one_after_another_spread_over_half_the_overlay_at_most() -> None:

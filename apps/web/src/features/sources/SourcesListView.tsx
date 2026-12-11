@@ -30,6 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Spinner } from "@/components/Spinner";
+import { platformLabel, sourceQualityLabel } from "@/lib/labels";
 
 export interface UploadItem {
   id: string;
@@ -357,7 +358,7 @@ export default function SourcesListView() {
 
   return (
     <div
-      className="space-y-6"
+      className="space-y-5"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -385,7 +386,7 @@ export default function SourcesListView() {
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={syncing || isProcessingUploads}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white font-medium text-sm shadow-md shadow-orange-600/20 transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white font-medium text-sm shadow-md shadow-orange-600/20 transition-all cursor-pointer"
           >
             <Upload className="w-4 h-4" />
             <span>Nhập clip từ máy</span>
@@ -394,7 +395,7 @@ export default function SourcesListView() {
           <button
             onClick={handleSync}
             disabled={syncing}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-medium text-sm border border-slate-700 transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-[0.48] text-white font-medium text-sm border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
             <span>Đồng bộ nguồn</span>
@@ -426,7 +427,7 @@ export default function SourcesListView() {
                 </h3>
                 <p className="text-xs text-slate-400">
                   {isProcessingUploads
-                    ? "Đang tải tuần tự từng file để đảm bảo ổn định..."
+                    ? "Đang tải lần lượt từng clip…"
                     : "Đã hoàn tất đợt tải lên."}
                 </p>
               </div>
@@ -439,7 +440,7 @@ export default function SourcesListView() {
                   className="px-3 py-1.5 rounded-lg bg-red-900/40 hover:bg-red-800/50 text-red-200 text-xs font-semibold border border-red-700/50 flex items-center gap-1.5"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>Thử lại file lỗi</span>
+                  <span>Thử lại tệp lỗi</span>
                 </button>
               )}
               {!isProcessingUploads && (
@@ -463,7 +464,7 @@ export default function SourcesListView() {
             )}
             {duplicateCount > 0 && (
               <span className="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-medium">
-                ⚠ {duplicateCount} trùng file đã có
+                ⚠ {duplicateCount} tệp trùng đã có
               </span>
             )}
             {errorCount > 0 && (
@@ -489,7 +490,7 @@ export default function SourcesListView() {
                   <FileVideo className="w-4 h-4 text-slate-400 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-white font-medium truncate">{item.file.name}</p>
-                    <p className="text-slate-400 text-[11px]">
+                    <p className="text-slate-400 text-xs">
                       {formatFileSize(item.file.size)}
                     </p>
                   </div>
@@ -527,7 +528,7 @@ export default function SourcesListView() {
                   {item.status === "duplicate" && (
                     <span className="text-amber-400 flex items-center gap-1 font-medium">
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>{item.errorMessage || "Trùng file đã có"}</span>
+                      <span>{item.errorMessage || "Trùng tệp đã có"}</span>
                     </span>
                   )}
                   {item.status === "error" && (
@@ -624,7 +625,7 @@ export default function SourcesListView() {
 
       {/* Empty state */}
       {!loading && !error && filteredSources.length === 0 && (
-        <div className="p-16 text-center rounded-2xl border border-slate-800 space-y-4">
+        <div className="p-10 text-center rounded-2xl border border-slate-800 space-y-3">
           <Film className="w-12 h-12 text-slate-600 mx-auto" />
           <h2 className="text-lg font-bold text-slate-300">Kho clip nguồn đang trống</h2>
           <p className="text-sm text-slate-500 max-w-sm mx-auto">
@@ -641,11 +642,23 @@ export default function SourcesListView() {
               key={source.id}
               className="group rounded-2xl border border-slate-800 hover:border-slate-700/80 transition-all flex flex-col justify-between overflow-hidden shadow-sm hover:shadow-md"
             >
+              {/* Ảnh xem trước: khung 9:16 giữ nguyên, không cắt */}
+              {source.thumbnail_url ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <div className="h-56 bg-black flex items-center justify-center">
+                  <img
+                    src={source.thumbnail_url}
+                    alt={`Ảnh xem trước: ${source.caption || "clip không có tiêu đề"}`}
+                    loading="lazy"
+                    className="h-full w-auto object-contain"
+                  />
+                </div>
+              ) : null}
               <div className="p-5 space-y-3.5">
                 {/* Platform & Status */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                    {source.platform}
+                  <span className="text-xs font-bold tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                    {platformLabel(source.platform)}
                   </span>
                   {getStatusBadge(source.import_status)}
                 </div>
@@ -665,8 +678,8 @@ export default function SourcesListView() {
                     <Layers className="w-3.5 h-3.5" />
                     <span>{source.scene_count} cảnh</span>
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 text-[10px]">
-                    {source.source_quality}
+                  <span className="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 text-xs">
+                    {sourceQualityLabel(source.source_quality)}
                   </span>
                 </div>
 

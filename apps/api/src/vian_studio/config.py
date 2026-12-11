@@ -36,6 +36,17 @@ REPO_ROOT = find_repo_root(
 )
 _SQLITE_PREFIX = "sqlite:///"
 
+# The one project the studio serves for now (Vị An). Rows that need a project id (feedback_events)
+# take it from here, never from a literal, so a future projects table has one place to change.
+DEFAULT_PROJECT_ID = "vi-an"
+# The project's name as written in Vietnamese texts the studio builds (the brand brief). Texts
+# that are the project's own (end card, menu) stay literal; prompts that could serve another
+# project take the name from here or from a slot such as `flow_place`.
+DEFAULT_PROJECT_NAME = "Vị An"
+# How Google Flow prompts call the place ("the [PLACE] interior"). English, because Flow reads
+# English; a generic default so a prompt never names a brand.
+DEFAULT_FLOW_PLACE = "the restaurant"
+
 # Zones without daylight saving that Windows (no IANA database installed) must still resolve.
 _FIXED_ZONES: dict[str, tzinfo] = {
     "Asia/Ho_Chi_Minh": timezone(timedelta(hours=7), "ICT"),
@@ -106,6 +117,21 @@ class Settings(BaseSettings):
     # Finish grade (rendering/filtergraph.py `finish_grade`): sharper, glossier, warmer dish in
     # every cell of every clip. Off by default: the filter graph is then exactly what it was.
     render_finish_grade: bool = False
+    # Text looks (rendering/look_layout.py): an overlay with a `look` is drawn as a PNG picture
+    # instead of drawtext. Off by default: the filter graph is then exactly what it was.
+    render_text_looks: bool = False
+    # With render_text_looks: a look on a solid card at the style's top spot over a clip whose dish
+    # is unknown goes up to the top edge of the safe zone (dish_place.TOP_EDGE). Off by default:
+    # the graph is then what it was.
+    render_solid_look_top: bool = False
+    # R3: the dish of a scene (`Scene.regions`) is the default `focus` of its zoom or spotlight when
+    # the plan gave none and the dish is clearly off the middle, and steam rises where the dish or
+    # the pot is. Off by default: the graph is then what it was. No regions = no change either way.
+    render_region_focus: bool = False
+    # How many looks that cost render time (text_looks.EXPENSIVE_LOOKS: a geq sweep or shine) one
+    # video keeps; the next ones are drawn with a fade (look_cost_capped). 1 = what the planner may
+    # choose; a person's own choice may go to 2 (TODO: no field tells the two apart yet).
+    render_expensive_looks: int = Field(default=1, ge=0, le=6)
     render_timeout_s: float = 900.0
     render_dissolve_ms: int = 300
     # Owner audio policy (rendering/audio_policy.py): "mute" drops the source clips' audio entirely;
@@ -117,11 +143,23 @@ class Settings(BaseSettings):
     # Technical QC thresholds (qc/technical.py).
     qc_min_duration_ms: int = 13_500
     qc_max_duration_ms: int = 61_500
-    qc_black_min_ms: int = 500
+    qc_black_min_ms: int = 30  # about one frame: a single black frame at a cut shows (K2 gate)
     qc_silence_min_ms: int = 2_000
     # Media tools: None -> looked up on PATH via `shutil.which`.
     ffmpeg_path: Path | None = None
     ffprobe_path: Path | None = None
+    # Three.js stage (rendering/threejs): approved 3D effects drawn by a headless browser from
+    # tools/threejs, encoded to one file per effect. Off by default: nothing starts a browser.
+    # None paths -> node on PATH, the browser playwright-core already has, the repo's tools/threejs.
+    render_threejs: bool = False
+    threejs_mode: Literal["auto", "gpu", "software"] = "auto"
+    threejs_timeout_s: float = Field(default=300.0, gt=0)
+    threejs_node_path: Path | None = None
+    threejs_browser_path: Path | None = None
+    threejs_tools_dir: Path | None = None
+    # Rendered 3D layers kept under data_root/cache/threejs for the next render of the same layer
+    # (rendering/threejs/layers.py); past this size the least recently used go first. 0: no cache.
+    threejs_cache_max_bytes: int = Field(default=2 * 1024**3, ge=0)
     # PySceneDetect: AdaptiveDetector first, ContentDetector as fallback (media/scene_detector.py).
     scene_adaptive_threshold: float = 3.0
     scene_content_threshold: float = 27.0
@@ -148,6 +186,16 @@ class Settings(BaseSettings):
     # Bump on any model/preprocessing change: a new version is a new namespace
     # `indexes/<version>-<model_key>/` (see intelligence/index.py).
     embedder_version: str = "oc-xlmr-b32-laion5b-v1"
+    # Dish / pot / flame / lid regions on each scene's middle keyframe (intelligence/regions.py),
+    # run after `source_index`. Off by default: nothing loads the detector (~600 MB) until the
+    # owner accepts its measured accuracy. A new `regions_version` redoes scenes on the next pass.
+    import_regions: bool = False
+    regions_model: str = "google/owlv2-base-patch16-ensemble"
+    regions_version: str = "owlv2-base-v4"
+    regions_device: Literal["auto", "cpu", "cuda"] = "auto"
+    regions_min_score: float = Field(default=0.15, ge=0, le=1)
+    regions_motion_fps: int = Field(default=10, ge=2, le=30)
+    regions_motion_max_s: float = Field(default=4.0, gt=0, le=10)
     # Worker: how often (idle) to queue `source_index` for sources with unembedded scenes.
     index_sweep_interval_s: float = 300.0
     # Scene search score weights (see intelligence/scene_search.py `combine_score`).
@@ -173,6 +221,9 @@ class Settings(BaseSettings):
     # Evidence resolver: a clip phrase within this many edits of a menu name (folded form, names
     # of 8+ letters) is a "near" match: it can only ever be `provisional`, never `verified`.
     evidence_max_edit_distance: int = 1
+    # Which AI backend plans and reviews (vian_studio.ai.factory): "claude" (claude_cli.py),
+    # "codex" (codex_cli.py) or "agy" (agy_cli.py, Antigravity). Codex and agy are experimental.
+    ai_provider: Literal["claude", "codex", "agy"] = "claude"
     # Claude transport (vian_studio.planning.claude_client). "cli" runs the logged-in Claude
     # Code CLI headless (`claude -p`, subscription auth); an API-key adapter can be added later.
     claude_provider: Literal["cli"] = "cli"
@@ -192,6 +243,81 @@ class Settings(BaseSettings):
     # Keyframes are resized (longest side) before Claude may read them; at most this many.
     claude_image_max_px: int = 768
     claude_max_images: int = 24
+    # Codex (vian_studio.ai.codex_cli): `codex exec` on the owner's ChatGPT login. None -> the
+    # codex.exe of the ChatGPT VS Code extension, else `codex` on PATH (a .cmd shim is resolved).
+    codex_cli_path: Path | None = None
+    codex_cli_prefix_args: list[str] = []
+    # Empty -> the CLI's default model. `codex_qc_model` empty -> `codex_model`.
+    codex_model: str = ""
+    codex_qc_model: str = ""
+    codex_reasoning_effort: Literal["low", "medium", "high", "xhigh"] = "medium"
+    codex_timeout_s: float = 300.0
+    # Plugins switched off for the one call (`-c plugins={...}`, nothing is written to
+    # ~/.codex/config.toml): each one adds its text to every prompt. These are the owner's PC's.
+    codex_disable_plugins: list[str] = [
+        "superpowers@superpowers-marketplace",
+        "caveman@caveman",
+        "browser@openai-bundled",
+        "computer-use@openai-bundled",
+        "unified-computer-use@openai-bundled",
+        "visualize@openai-bundled",
+        "codex-app-tools@openai-bundled",
+        "documents@openai-primary-runtime",
+        "pdf@openai-primary-runtime",
+        "spreadsheets@openai-primary-runtime",
+        "presentations@openai-primary-runtime",
+        "template-creator@openai-primary-runtime",
+    ]
+    # agy / Antigravity (vian_studio.ai.agy_cli): `agy -p` on the owner's Google login.
+    # None -> `agy` on PATH, else %LOCALAPPDATA%\\agy\\bin\\agy.exe.
+    agy_cli_path: Path | None = None
+    agy_cli_prefix_args: list[str] = []
+    # Empty -> the CLI's default model (`agy models` lists them). `agy_qc_model` empty ->
+    # `agy_model`.
+    agy_model: str = ""
+    agy_qc_model: str = ""
+    agy_timeout_s: float = 600.0
+    # The model per STEP of the work ("model" or "model@effort"; `@effort` is passed as
+    # `--effort`). Steps (`vian_studio.ai.base.AI_STEPS`): the purposes concept_generate,
+    # idea_complete, storyboard, timeline_build, editorial_qc, suggest_3d, and the second call of
+    # any of them: "repair" (structure/schema/beat/timecode errors) or "repair_semantic" (a valid
+    # answer with a dish, overlap, kept-scene or house-rule problem). A step not listed (or listed
+    # empty) uses `agy_qc_model` (QC role) / `agy_model`, then the CLI's default. Env
+    # VIAN_AGY_STEP_MODELS as JSON replaces the whole table. Table chosen by Neon, checked by Opus.
+    agy_step_models: dict[str, str] = {
+        "concept_generate": "gemini-4-neon-low",
+        "idea_complete": "gemini-4-carbon-low",
+        "storyboard": "gemini-4-hydrogen-medium",
+        "timeline_build": "gemini-4-hydrogen-medium",
+        "repair": "gemini-4-carbon-medium",
+        "repair_semantic": "gemini-4-neon-medium",
+        "editorial_qc": "gemini-4-hydrogen-high",
+    }
+    # The print timeout per step, in seconds (env VIAN_AGY_STEP_TIMEOUTS_S as JSON): the words steps
+    # 180, the steps that read many pictures 360, the video check 300. A step not listed uses
+    # `agy_timeout_s`, which is also the ceiling of every step (a step never runs longer).
+    agy_step_timeouts_s: dict[str, float] = {
+        "concept_generate": 180.0,
+        "idea_complete": 180.0,
+        "repair": 180.0,
+        "repair_semantic": 180.0,
+        "suggest_3d": 180.0,
+        "storyboard": 360.0,
+        "timeline_build": 360.0,
+        "editorial_qc": 300.0,
+    }
+    # agy opens every image as a tool call (24 images took ~6.7 minutes): on, the keyframes are
+    # joined into grid sheets with a big number on each cell (ai/cli_common.py). Codex and Claude
+    # read the pictures one by one, as before.
+    agy_contact_sheet: bool = True
+    agy_sheet_cells: int = Field(
+        default=12, ge=1, le=36
+    )  # images per sheet (24 -> 2 sheets of 3x4)
+    agy_sheet_cell_px: int = Field(default=384, ge=96, le=1024)  # the long side of a cell
+    # The video check (editorial_qc): at most this many frames, in 4x2 sheets of bigger cells.
+    agy_qc_max_images: int = Field(default=16, ge=1, le=36)
+    agy_qc_sheet_cells: int = Field(default=8, ge=1, le=36)
+    agy_qc_sheet_cell_px: int = Field(default=480, ge=96, le=1024)
     # Planning (vian_studio.planning.service). Pillar mix (Spec §8.4): trend is never automatic.
     pillar_weight_food_craving: float = 0.65
     pillar_weight_brand_story: float = 0.35
@@ -221,13 +347,21 @@ class Settings(BaseSettings):
     # start times or duration target; planning/derive.py fills them in). Off: today's answer.
     # Env VIAN_PLANNING_COMPACT_ANSWER; ai_runs.prompt_version then ends with "+compact".
     planning_compact_answer: bool = False
+    # The same switch per provider (a provider named here uses its own value, any other uses
+    # `planning_compact_answer`): on for agy and codex, whose full-form answers kept listing the
+    # wrong scenes in beats (the code fills beats from the clips); Claude stays off (owner's
+    # decision). Env VIAN_PLANNING_COMPACT_BY_PROVIDER as JSON replaces the table.
+    planning_compact_by_provider: dict[str, bool] = {"agy": True, "codex": True}
     # Share of drafts that may use a voice-over (Spec §1.1: about 25%).
     voiceover_draft_share: float = 0.25
     brand_brief: str = (
-        "Nhà hàng Vị An (Hà Nội) phục vụ cơm Việt: mâm cơm gia đình, cảm giác như ở nhà, "
-        "sự an yên và lòng hiếu khách. Video không bán hàng trực tiếp, không chạy trend; "
+        f"Nhà hàng {DEFAULT_PROJECT_NAME} (Hà Nội) phục vụ cơm Việt: mâm cơm gia đình, "
+        "cảm giác như ở nhà, sự an yên và lòng hiếu khách. "
+        "Video không bán hàng trực tiếp, không chạy trend; "
         "giọng ấm áp, gần gũi, không quảng cáo quá mức."
     )
+    # The place named in Google Flow prompts (flow/templates.py `[PLACE]`). Env VIAN_FLOW_PLACE.
+    flow_place: str = DEFAULT_FLOW_PLACE
     # Zone staff read clock times in (job-runner wait notices); this PC's zone as a fallback.
     schedule_timezone: str = "Asia/Ho_Chi_Minh"
     # Safe cleanup (vian_studio.jobs.maintenance): only derived files older than these go.
@@ -264,7 +398,16 @@ class Settings(BaseSettings):
         """`VIAN_WEB_ROOT=` (as in .env.example) means "use the default"."""
         return None if isinstance(value, str) and not value.strip() else value
 
-    @field_validator("claude_cli_path", "render_font_path", mode="before")
+    @field_validator(
+        "claude_cli_path",
+        "codex_cli_path",
+        "agy_cli_path",
+        "render_font_path",
+        "threejs_node_path",
+        "threejs_browser_path",
+        "threejs_tools_dir",
+        mode="before",
+    )
     @classmethod
     def _blank_path_is_none(cls, value: object) -> object:
         """`VIAN_CLAUDE_CLI_PATH=` (as in .env.example) means "find it on PATH"."""

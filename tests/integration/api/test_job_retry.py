@@ -284,6 +284,57 @@ def test_a_job_waiting_for_claude_reports_when_it_runs_again(env: ApiEnv) -> Non
     ] is None
 
 
+def test_a_waiting_job_names_its_wait_reason_and_a_plain_job_has_none(env: ApiEnv) -> None:
+    # The code only (ai/base.py wait_reason_for), never the technical sentence.
+    waiting = _create_waiting_job(env, dedupe_key="key-reason", reason="codex_usage_limit")
+    data = env.client.get(f"/api/jobs/{waiting.id}", headers=env.headers).json()
+    assert data["wait_reason"] == "codex_usage_limit"
+
+    plain = _create_job(env, status=JobStatus.QUEUED, dedupe_key="key-reason-plain")
+    plain_data = env.client.get(f"/api/jobs/{plain.id}", headers=env.headers).json()
+    assert plain_data["wait_reason"] is None
+
+
+def _create_job_with_result(
+    env: ApiEnv, *, status: JobStatus, dedupe_key: str, result: dict | None
+) -> Job:
+    with env.factory() as session:
+        job = Job(
+            kind=JobKind.CONCEPT_GENERATE,
+            status=status,
+            dedupe_key=dedupe_key,
+            payload={},
+            last_error="Claude trả lời quá lâu. Hãy bấm Thử lại.",
+            result=result,
+        )
+        session.add(job)
+        session.commit()
+        session.refresh(job)
+        session.expunge(job)
+        return job
+
+
+def test_a_failed_job_reports_the_code_of_its_provider_failure(env: ApiEnv) -> None:
+    failed = _create_job_with_result(
+        env, status=JobStatus.FAILED, dedupe_key="key-code", result={"error_code": "ai_timeout"}
+    )
+    data = env.client.get(f"/api/jobs/{failed.id}", headers=env.headers).json()
+    assert data["error_code"] == "ai_timeout"
+
+    plain = _create_job_with_result(
+        env, status=JobStatus.FAILED, dedupe_key="key-plain-f", result=None
+    )
+    plain_data = env.client.get(f"/api/jobs/{plain.id}", headers=env.headers).json()
+    assert plain_data["error_code"] is None
+
+    # Only a failed job shows it: a queued job with an old code in its result shows none.
+    queued = _create_job_with_result(
+        env, status=JobStatus.QUEUED, dedupe_key="key-code-q", result={"error_code": "ai_timeout"}
+    )
+    queued_data = env.client.get(f"/api/jobs/{queued.id}", headers=env.headers).json()
+    assert queued_data["error_code"] is None
+
+
 def test_retry_runs_a_job_waiting_for_claude_now_without_a_duplicate(env: ApiEnv) -> None:
     from vian_studio.models.base import utcnow
 

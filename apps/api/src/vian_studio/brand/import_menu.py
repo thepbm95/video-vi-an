@@ -27,9 +27,9 @@ def _utf8_streams() -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="vian_studio.brand.import_menu",
-        description="Nhập menu đã được chủ nhà hàng duyệt từ file JSON",
+        description="Nhập menu đã được chủ nhà hàng duyệt từ tệp JSON",
     )
-    parser.add_argument("--file", type=Path, required=True, help="đường dẫn file vian-menu.json")
+    parser.add_argument("--file", type=Path, required=True, help="đường dẫn tệp vian-menu.json")
     parser.add_argument("--reviewer", required=True, help="người duyệt (tối đa 120 ký tự)")
     parser.add_argument("--db-url", help="ghi đè VIAN_DATABASE_URL")
     parser.add_argument("--data-root", type=Path, help="ghi đè VIAN_DATA_ROOT")

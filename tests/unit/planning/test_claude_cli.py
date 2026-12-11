@@ -582,18 +582,19 @@ def test_zone_less_reset_times_are_read_in_this_pcs_zone(
     # schedule zone (`schedule_timezone`).
     from zoneinfo import ZoneInfo
 
-    from vian_studio.planning import claude_client
+    # The adapter lives in vian_studio.ai.claude_cli (it was planning.claude_client).
+    from vian_studio.ai import claude_cli
 
     new_york = ZoneInfo("America/New_York")
-    monkeypatch.setattr(claude_client, "_machine_zone", lambda: new_york)
+    monkeypatch.setattr(claude_cli, "_machine_zone", lambda: new_york)
     seen: dict[str, Any] = {}
-    real = claude_client.parse_cli_envelope
+    real = claude_cli.parse_cli_envelope
 
     def spy(*args: Any, **kwargs: Any) -> Any:
         seen.update(kwargs)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(claude_client, "parse_cli_envelope", spy)
+    monkeypatch.setattr(claude_cli, "parse_cli_envelope", spy)
     fake = Fake(tmp_path, "success")
     assert fake.settings.schedule_timezone == "Asia/Ho_Chi_Minh"
     fake.client.complete_json(request())

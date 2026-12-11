@@ -4,6 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CreateVideoView from "./CreateVideoView";
 import * as api from "@/lib/api";
 
+const replace = vi.hoisted(() => vi.fn());
+// Các test cũ chạy với cờ TẮT (③ ④ ở màn này); test của U13 bật cờ editorV3.
+const flags = vi.hoisted(() => ({ editorV3: false, createV3: false, editorBatchRevise: false }));
+vi.mock("@/lib/featureFlags", () => ({ featureFlags: flags }));
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("@/test/searchParamsMock")).useSearchParams,
+  useRouter: () => ({ push: vi.fn(), replace, prefetch: vi.fn(), back: vi.fn(), forward: vi.fn() }),
+  usePathname: () => "/",
+}));
 vi.mock("@/lib/api");
 vi.mock("./CreateReminders", () => ({ default: () => null }));
 vi.mock("./StepDescribe", () => ({
@@ -50,6 +59,7 @@ const query = () => Object.fromEntries(new URLSearchParams(window.location.searc
 describe("CreateVideoView: một trang, 4 bước, bước nằm trên đường dẫn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    flags.editorV3 = false;
     goTo("/");
   });
   afterEach(() => goTo("/"));
@@ -186,5 +196,39 @@ describe("CreateVideoView: một trang, 4 bước, bước nằm trên đường
     fireEvent.click(screen.getByRole("button", { name: "② Chọn ý tưởng" }));
     expect(await screen.findByText("stub-ideas job=null concept=null")).toBeInTheDocument();
     expect(query()).toEqual({ step: "ideas", timeline: "tl-5" });
+  });
+});
+
+describe("CreateVideoView: cờ editorV3 chuyển ③ và ④ sang màn Biên tập (U13)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    flags.editorV3 = true;
+    vi.mocked(api.getTimelineDetail).mockResolvedValue({ id: "tl-1", render_status: null } as never);
+  });
+  afterEach(() => {
+    flags.editorV3 = false;
+    goTo("/");
+  });
+
+  it("link vào video không nêu bước: đổi sang /edit, không hỏi trạng thái và không vẽ bước ③", async () => {
+    goTo("/?timeline=tl-1");
+    render(<CreateVideoView />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/edit?timeline=tl-1"));
+    expect(screen.queryByText(/stub-script/)).not.toBeInTheDocument();
+    expect(api.getTimelineDetail).not.toHaveBeenCalled();
+  });
+
+  it("link có bước rõ ràng ở lại màn cũ", async () => {
+    goTo("/?timeline=tl-1&step=script");
+    render(<CreateVideoView />);
+    expect(await screen.findByText("stub-script tl-1")).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("bước ① và ② không bị đổi", async () => {
+    goTo("/?step=ideas&job=job-1");
+    render(<CreateVideoView />);
+    expect(await screen.findByText(/stub-ideas job=job-1/)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
   });
 });

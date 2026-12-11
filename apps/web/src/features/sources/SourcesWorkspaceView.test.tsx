@@ -20,7 +20,7 @@ describe("Kho clip: danh sách, tiến độ xử lý và tab Tìm cảnh", () =
     vi.mocked(api.searchScenes).mockResolvedValue([]);
     vi.mocked(api.getMenuItems).mockResolvedValue([]);
     vi.mocked(api.getDishLabelSummary).mockResolvedValue({
-      clips_total: 0, clips_done: 0, clips_partial: 0, clips_todo: 0, clips_reconfirm: 0, scenes_covered: 0, scenes_total: 0, orphaned_labels: 0,
+      clips_total: 0, clips_done: 0, clips_partial: 0, clips_todo: 0, clips_reconfirm: 0, scenes_covered: 0, scenes_total: 0, orphaned_labels: 0, ai_clips: 0,
     });
     vi.mocked(api.getDishClips).mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
   });

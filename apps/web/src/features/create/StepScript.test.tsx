@@ -149,7 +149,7 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
     setup(detail(), [], []);
     await waitFor(() => expect(screen.getByText("Chưa có menu đã duyệt")).toBeInTheDocument());
     expect(renderButton()).toBeDisabled();
-    expect(screen.getByRole("link", { name: "Mở Cài đặt > Menu món" })).toHaveAttribute("href", "/settings#menu");
+    expect(screen.getByRole("link", { name: "Mở Cài đặt · Menu món" })).toHaveAttribute("href", "/settings#menu");
   });
 
   it("LUẬT CỨNG: bấm Dựng video hai lần chỉ gửi một yêu cầu; lỗi thì mở khoá và nói lý do dễ hiểu", async () => {
@@ -258,8 +258,8 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
     it("tải file ghi âm rồi dựng thì gửi voiceover_upload_id", async () => {
       setup(detail({}, voiced));
       vi.mocked(api.uploadVoiceover).mockResolvedValue({ upload_id: "up-1", size: 7 });
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       expect(await screen.findByText("Đã tải: loi-doc.mp3")).toBeInTheDocument();
       expect(api.uploadVoiceover).toHaveBeenCalledWith("tl-2", expect.any(File));
       fireEvent.click(renderButton());
@@ -276,10 +276,10 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
 
     it("tải file lỗi: hiện lỗi, không gửi id", async () => {
       setup(detail({}, voiced));
-      vi.mocked(api.uploadVoiceover).mockRejectedValue(new Error("File ghi âm quá lớn"));
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
-      expect(await screen.findByRole("alert")).toHaveTextContent("File ghi âm quá lớn");
+      vi.mocked(api.uploadVoiceover).mockRejectedValue(new Error("Bản ghi âm quá lớn"));
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      expect(await screen.findByRole("alert")).toHaveTextContent("Bản ghi âm quá lớn");
       fireEvent.click(renderButton());
       await waitFor(() => expect(api.renderScript).toHaveBeenCalled());
       expect(vi.mocked(api.renderScript).mock.calls[0]).toEqual(["sc-2"]);
@@ -289,8 +289,8 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
       setup(detail({}, voiced));
       vi.mocked(api.uploadVoiceover).mockResolvedValue({ upload_id: "up-1", size: 7 });
       vi.mocked(api.editTimelineText).mockResolvedValue(detail({}, { ...voiced, script: "Phở nóng, nước trong." }));
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       await screen.findByText("Đã tải: loi-doc.mp3");
       fireEvent.change(screen.getByLabelText("Lời đọc"), { target: { value: "Phở nóng, nước trong." } });
       fireEvent.click(screen.getByRole("button", { name: "Lưu chữ" }));
@@ -301,21 +301,21 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
     });
 
     it("sửa lời đọc sau khi đã tải file: báo file cũ vẫn được máy dùng; tải file mới thì hết báo", async () => {
-      const stale = "File ghi âm đã tải trước đó vẫn sẽ được dùng; hãy tải file mới cho lời đọc đã sửa.";
+      const stale = "Bản ghi âm đã tải trước đó vẫn sẽ được dùng; hãy tải bản ghi âm mới cho lời đọc đã sửa.";
       setup(detail({}, voiced));
       vi.mocked(api.uploadVoiceover)
         .mockResolvedValueOnce({ upload_id: "up-1", size: 7 })
         .mockResolvedValueOnce({ upload_id: "up-2", size: 7 });
       vi.mocked(api.editTimelineText).mockResolvedValue(detail({}, { ...voiced, script: "Phở nóng, nước trong." }));
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       await screen.findByText("Đã tải: loi-doc.mp3");
       expect(screen.queryByText(stale)).toBeNull();
       fireEvent.change(screen.getByLabelText("Lời đọc"), { target: { value: "Phở nóng, nước trong." } });
       fireEvent.click(screen.getByRole("button", { name: "Lưu chữ" }));
       const section = screen.getByRole("region", { name: "Ghi âm lời đọc" });
       expect(await within(section).findByText(stale)).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       await screen.findByText("Đã tải: loi-doc.mp3");
       expect(screen.queryByText(stale)).toBeNull();
       fireEvent.click(renderButton());
@@ -336,20 +336,20 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
       let finish: (v: { upload_id: string; size: number }) => void = () => undefined;
       setup(detail({}, voiced));
       vi.mocked(api.uploadVoiceover).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
-      await waitFor(() => expect(screen.getByLabelText("Không tải file ghi âm")).toBeDisabled());
-      expect(screen.getByLabelText("Tải file ghi âm")).toBeDisabled();
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      await waitFor(() => expect(screen.getByLabelText("Không tải bản ghi âm")).toBeDisabled());
+      expect(screen.getByLabelText("Tải bản ghi âm")).toBeDisabled();
       await act(async () => finish({ upload_id: "up-1", size: 7 }));
-      expect(screen.getByLabelText("Không tải file ghi âm")).toBeEnabled();
-      expect(screen.getByLabelText("Tải file ghi âm")).toBeEnabled();
+      expect(screen.getByLabelText("Không tải bản ghi âm")).toBeEnabled();
+      expect(screen.getByLabelText("Tải bản ghi âm")).toBeEnabled();
     });
 
     it("có file ghi âm cũng không mở khoá khi còn món chưa xác nhận", async () => {
       setup(detail({}, voiced), [blocking]);
       vi.mocked(api.uploadVoiceover).mockResolvedValue({ upload_id: "up-1", size: 7 });
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       await screen.findByText("Đã tải: loi-doc.mp3");
       expect(renderButton()).toBeDisabled();
     });
@@ -360,10 +360,10 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
       setup(detail({}, voiced));
       vi.mocked(api.uploadVoiceover).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
       await waitFor(() => expect(renderButton()).toBeEnabled());
-      fireEvent.click(screen.getByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      fireEvent.click(screen.getByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       await waitFor(() => expect(renderButton()).toBeDisabled());
-      expect(within(screen.getByTestId("render-blockers")).getByText("Đang tải file ghi âm…")).toBeInTheDocument();
+      expect(within(screen.getByTestId("render-blockers")).getByText("Đang tải bản ghi âm…")).toBeInTheDocument();
       fireEvent.click(renderButton());
       expect(api.renderScript).not.toHaveBeenCalled();
       await act(async () => finish({ upload_id: "up-1", size: 7 }));
@@ -376,12 +376,12 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
       setup(detail({}, voiced));
       vi.mocked(api.uploadVoiceover)
         .mockResolvedValueOnce({ upload_id: "up-1", size: 7 })
-        .mockRejectedValueOnce(new Error("File ghi âm quá lớn"));
-      fireEvent.click(await screen.findByLabelText("Tải file ghi âm"));
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+        .mockRejectedValueOnce(new Error("Bản ghi âm quá lớn"));
+      fireEvent.click(await screen.findByLabelText("Tải bản ghi âm"));
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
       await screen.findByText("Đã tải: loi-doc.mp3");
-      fireEvent.change(screen.getByLabelText(/file ghi âm lời đọc/i), { target: { files: [audioFile()] } });
-      expect(await screen.findByRole("alert")).toHaveTextContent("File ghi âm quá lớn");
+      fireEvent.change(screen.getByLabelText(/bản ghi âm lời đọc/i), { target: { files: [audioFile()] } });
+      expect(await screen.findByRole("alert")).toHaveTextContent("Bản ghi âm quá lớn");
       expect(screen.getByText("Đã tải: loi-doc.mp3")).toBeInTheDocument();
       fireEvent.click(renderButton());
       await waitFor(() => expect(api.renderScript).toHaveBeenCalledWith("sc-2", { voiceover_upload_id: "up-1" }));
@@ -390,7 +390,7 @@ describe("StepScript (bước ③ Xem kịch bản)", () => {
     it("kịch bản không có lời đọc thì không có chỗ tải file", async () => {
       setup(detail({}, { ...voiced, enabled: false, script: null, start_ms: null }));
       expect(await screen.findByText("Kịch bản này không có lời đọc.")).toBeInTheDocument();
-      expect(screen.queryByLabelText("Tải file ghi âm")).toBeNull();
+      expect(screen.queryByLabelText("Tải bản ghi âm")).toBeNull();
     });
   });
 

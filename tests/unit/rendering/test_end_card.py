@@ -217,3 +217,50 @@ def test_the_card_fades_in_over_300_ms_with_and_without_a_map(builder: FilterGra
     for plan in (with_map, without):
         assert plan.filter_graph.count(fade) == 1
         assert plan.end_card_ms == END_CARD_MS and plan.expected_duration_ms == 30_500
+
+
+def test_numbered_branch_names_are_normalized_on_the_end_card() -> None:
+    mixed = replace(
+        CONTENT,
+        branches=(
+            ("Cơ Sở 1", "145 Hoàng Cầu"),
+            ("cơ sở 2", "37 Quang Trung"),
+        ),
+    )
+    layout = plan_end_card(mixed, LAYOUTER)
+    assert [flat(t.layout.file_text) for t in layout.texts[1:3]] == [
+        "Cơ sở 1: 145 Hoàng Cầu",
+        "Cơ sở 2: 37 Quang Trung",
+    ]
+
+
+def test_slow_closeup_at_35s_adds_end_card_after_vmain_without_trimming_body(
+    builder: FilterGraphBuilder,
+) -> None:
+    bounds = make_bounds(9)
+    plan_steps = (
+        ("hook", 4000),
+        *(("detail", 4000),) * 6,
+        ("resolution", 3500),
+        ("resolution", 3500),
+    )
+    draft = make_effect_draft(
+        bounds,
+        lambda raw: raw["timeline"].update(end_card=True),
+        video_format="slow_closeup",
+        plan=plan_steps,
+    )
+    assert draft.timeline.duration_ms == 35_000
+    assets = RenderAssets(
+        clips={s: ClipAsset(SOURCE, True) for s in bounds}, font=FONT, end_card=CONTENT
+    )
+    plan = builder.build(draft, assets, ffmpeg="ffmpeg", output=Path("out.mp4"))
+    assert plan.end_card_ms == END_CARD_MS
+    assert plan.expected_duration_ms == 37_500
+    assert len(plan.time_points) == 9 and plan.time_points[-1] == 33_250
+    assert "[vmain][vcard]concat=n=2:v=1:a=0[vout]" in plan.filter_graph
+    vmain_chain = next(c for c in plan.filter_graph.split(";") if c.endswith("[vmain]"))
+    vcard_chain = next(c for c in plan.filter_graph.split(";") if c.endswith("[vcard]"))
+    assert "drawtext=" in vmain_chain
+    assert "between(t,32.500,35.000)" in vmain_chain
+    assert "Mâm cơm" not in vcard_chain and "Bạn chọn" not in vcard_chain

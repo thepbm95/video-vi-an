@@ -101,6 +101,21 @@ def test_next_static_assets_are_immutable_and_typed(client: TestClient) -> None:
     assert bracketed.text == "page();"
 
 
+def test_font_files_are_served_with_their_font_types(client: TestClient, web_root: Path) -> None:
+    # The studio ships its own text fonts (phase B): .ttf must not fall back to octet-stream.
+    for name, media_type in (
+        ("_next/static/media/house-bold.ttf", "font/ttf"),
+        ("_next/static/media/house.woff2", "font/woff2"),
+    ):
+        path = web_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\x00\x01\x00\x00FONT")
+        response = client.get("/" + name)
+        assert response.status_code == 200
+        assert response.headers["content-type"] == media_type
+        assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
 def test_head_has_headers_and_no_body(client: TestClient) -> None:
     response = client.head("/ideas/")
     assert response.status_code == 200

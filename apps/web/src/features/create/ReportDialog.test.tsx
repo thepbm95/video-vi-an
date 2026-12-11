@@ -16,7 +16,7 @@ const clip = (index: number, sceneId: string, dishes: string[] = []): api.Lineag
   duration_ms: 2000,
   layout: "single",
   panels: [],
-  scene: { id: sceneId, start_ms: 0, end_ms: 2000, keyframe_urls: [], transcript: null, dishes, owner_confirmed: false },
+  scene: { id: sceneId, start_ms: 0, end_ms: 2000, keyframe_urls: [], transcript: null, dishes, owner_confirmed: false, has_source_text: false },
   source: null,
 });
 const detail = (over: Partial<api.TimelineDetail> = {}): api.TimelineDetail => ({

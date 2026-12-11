@@ -8,7 +8,7 @@ export default function Notice({ message }: { message: FriendlyMessage }) {
       <p>{message.text}</p>
       {message.menuLink && (
         <Link href={MENU_SETTINGS_HREF} className="inline-block font-semibold text-orange-300 underline">
-          {"Mở Cài đặt > Menu món"}
+          {"Mở Cài đặt · Menu món"}
         </Link>
       )}
     </div>

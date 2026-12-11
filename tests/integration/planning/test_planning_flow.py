@@ -1,4 +1,5 @@
 import random
+import re
 import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -21,6 +22,7 @@ from tests.helpers.scenes import (
     quality,
 )
 
+from vian_studio.api.schemas import error_code_of
 from vian_studio.brand.evidence import EvidenceResolver
 from vian_studio.config import Settings
 from vian_studio.domain.enums import (
@@ -60,7 +62,9 @@ from vian_studio.planning.prompts import (
     UNTRUSTED_DATA_RULE,
     EditorialQcRequest,
 )
+from vian_studio.planning.schemas import EditorialQcResult
 from vian_studio.planning.service import (
+    INVALID_OUTPUT_NOTICES,
     ClaudeInvalidOutputError,
     ClaudePlanner,
     DraftScope,
@@ -547,7 +551,9 @@ def test_an_unscripted_idea_can_be_scripted_later_without_asking_for_new_concept
         service.script_existing_concept(uuid.uuid4())
 
 
-def test_scripting_an_idea_needs_an_approved_menu(world: World, factory: sessionmaker[Session]) -> None:
+def test_scripting_an_idea_needs_an_approved_menu(
+    world: World, factory: sessionmaker[Session]
+) -> None:
     world.scenes(40)
     service = world.service(happy_client())
     service.create_draft(ContentPillar.FOOD_CRAVING)
@@ -1288,9 +1294,7 @@ def test_an_idea_planned_inside_a_batch_is_scripted_later_inside_the_same_batch(
     note = "Món mới: Chả cá lăng."
     client = happy_client()
     service = world.service(client)
-    service.create_draft(
-        ContentPillar.FOOD_CRAVING, scope=DraftScope(source_ids=batch, note=note)
-    )
+    service.create_draft(ContentPillar.FOOD_CRAVING, scope=DraftScope(source_ids=batch, note=note))
     with factory() as session:
         proposed = list(
             session.scalars(select(Concept).where(Concept.status == ConceptStatus.PROPOSED))
@@ -1353,8 +1357,9 @@ def test_script_job_for_an_idea_can_carry_a_batch(world: World) -> None:
 def test_planner_keeps_previous_export_scenes_when_the_owner_allows_reuse(
     tmp_path: Path, factory: sessionmaker[Session], embedder: FakeEmbedder
 ) -> None:
-    relaxed = make_settings(tmp_path, planning_seed=7, claude_max_images=12,
-                            allow_consecutive_scene_reuse=True)
+    relaxed = make_settings(
+        tmp_path, planning_seed=7, claude_max_images=12, allow_consecutive_scene_reuse=True
+    )
     relaxed_factory = make_factory(relaxed)
     world = World(relaxed, relaxed_factory, embedder)
     world.scenes(40)
@@ -1513,3 +1518,185 @@ def test_a_resumed_job_plans_afresh_when_the_idea_changes_just_before_its_script
         script = session.get(Script, timeline.script_id)
     assert script is not None and script.concept_id != remembered[0]
     assert [r.purpose for r in client.requests].count("concept_generate") == 2
+
+
+# ---- K3: a beat naming a scene outside the clips, for every provider ----------------------------
+
+
+def test_a_beat_scene_outside_the_clips_is_fixed_by_code_before_any_repair(world: World) -> None:
+    world.scenes(20)
+
+    def extra_scene(request: ClaudeRequest) -> dict[str, Any]:
+        data = timeline_for(request)
+        data["beats"][1]["scene_ids"] = ["scene-outside", *data["beats"][1]["scene_ids"]]
+        return data
+
+    client = FakeClaudeClient(concepts_for, extra_scene)
+    timeline = world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    assert timeline.validation_status is TimelineValidationStatus.VALID
+    assert [r.purpose for r in client.requests] == ["concept_generate", "timeline_build"]
+
+
+@pytest.mark.parametrize(
+    ("provider", "label"), [("claude", "Claude"), ("codex", "Codex"), ("agy", "Antigravity")]
+)
+def test_a_second_bad_answer_names_the_provider_and_the_valid_scene_ids(
+    world: World, provider: str, label: str
+) -> None:
+    world.scenes(20)
+
+    def beat_outside_the_clips(request: ClaudeRequest) -> dict[str, Any]:
+        data = timeline_for(request)
+        data["beats"][1]["scene_ids"] = ["scene-outside"]
+        return data
+
+    client = FakeClaudeClient(
+        concepts_for, beat_outside_the_clips, beat_outside_the_clips, timeline_for
+    )
+    client.provider = provider
+    with pytest.raises(ClaudeInvalidOutputError) as excinfo:
+        world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    message = str(excinfo.value)
+    assert f"{label} output failed validation" in message
+    if label != "Claude":
+        assert "Claude" not in message
+    repair = client.requests[2].prompt
+    assert "'scene-outside' that is not a clip" in repair
+    assert "valid scene_ids" in repair
+    assert client.remaining == 1  # exactly one repair, never a third call
+
+
+# ---- P6-fix: the model, the repair's pictures, the error code, the call log --------------------
+
+
+def _bad_beat(request: ClaudeRequest) -> dict[str, Any]:
+    data = timeline_for(request)
+    data["beats"][1]["scene_ids"] = ["scene-outside"]
+    return data
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected"),
+    [("claude_cli", "claude-test-model"), ("codex_cli", None), ("agy_cli", None), ("codex", None)],
+)
+def test_the_claude_model_is_only_sent_to_claude(
+    world: World, provider: str, expected: str | None
+) -> None:
+    world.settings.claude_model = "claude-test-model"
+    world.scenes(20)
+    client = FakeClaudeClient(concepts_for, timeline_for)
+    client.provider = provider
+    world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    assert [r.model for r in client.requests] == [expected, expected]
+
+
+@pytest.mark.parametrize(
+    ("provider", "kept"),
+    [("claude_cli", True), ("codex_cli", False), ("agy_cli", False)],
+)
+def test_the_repair_of_codex_and_agy_sends_no_pictures(
+    world: World, provider: str, kept: bool
+) -> None:
+    world.scenes(20)
+    client = FakeClaudeClient(concepts_for, _bad_beat, timeline_for)
+    client.provider = provider
+    world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    first, repair = client.requests[1], client.requests[2]
+    assert first.images and len(first.image_scenes) == len(first.images)
+    if kept:
+        assert repair.images == first.images and repair.image_scenes == first.image_scenes
+    else:
+        assert repair.images == () and repair.image_scenes == ()
+    assert "scene-outside" in repair.prompt  # the repair itself is unchanged
+
+
+def test_an_answer_that_stays_invalid_after_the_repair_has_a_code_and_a_notice(
+    world: World,
+) -> None:
+    world.scenes(20)
+    client = FakeClaudeClient(concepts_for, _bad_beat, _bad_beat)
+    runner = JobRunner(world.settings, world.factory)
+    runner.register(
+        JobKind.CONCEPT_GENERATE,
+        make_concept_generate_handler(lambda _ctx: world.service(client)),
+    )
+    job = JobService(world.factory).enqueue(
+        JobKind.CONCEPT_GENERATE, {"pillar": "food_craving"}, dedupe_key="invalid-twice"
+    )
+    assert runner.run_once()
+    with world.factory() as session:
+        failed = session.get(Job, job.id)
+        assert failed is not None and failed.status is JobStatus.FAILED
+        assert error_code_of(failed) == "ai_output_invalid"
+        assert failed.last_error == INVALID_OUTPUT_NOTICES["timeline_build"]
+        assert "output failed validation" not in (failed.last_error or "")
+
+
+def test_every_ai_call_is_logged_with_its_size_and_duration(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.scenes(20)
+    client = FakeClaudeClient(concepts_for, _bad_beat, timeline_for)
+    client.provider = "agy_cli"
+    with caplog.at_level("INFO", logger="vian_studio.planning.service"):
+        world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("AI call:")]
+    assert len(lines) == 3
+    assert all(line.startswith("AI call: provider=agy ") for line in lines)
+    assert "purpose=concept_generate attempt=1 images=0 " in lines[0]
+    assert (
+        "purpose=timeline_build attempt=1 images=" in lines[1] and "attempt=2 images=0 " in lines[2]
+    )
+    for line, request in zip(lines, client.requests, strict=True):
+        assert f"prompt_bytes={len(request.prompt.encode('utf-8'))} " in line
+        assert re.search(r" seconds=\d+\.\d$", line), line
+
+
+def _soft_planner(provider: str) -> tuple[ClaudePlanner, FakeClaudeClient]:
+    client = FakeClaudeClient()
+    client.provider = provider
+    return ClaudePlanner(client, make_settings(Path("."), claude_max_images=24)), client
+
+
+@pytest.mark.parametrize(
+    ("first", "step"),
+    [({"decision": "oops"}, "repair"), ("khong phai json", "repair"), (None, "repair_semantic")],
+)
+def test_the_repair_step_says_whether_the_structure_or_the_meaning_was_wrong(
+    first: Any, step: str
+) -> None:
+    from vian_studio.planning.schemas import PlanningContext
+
+    ok = {"decision": "pass", "summary": "Ổn", "issues": []}
+    planner, client = _soft_planner("agy_cli")
+    client.queue(first if first is not None else ok, ok)
+    calls: list[int] = []
+
+    def soft(_result: Any) -> list[str]:
+        calls.append(1)
+        return ["vấn đề về ý nghĩa"] if len(calls) == 1 else []
+
+    planner._structured(
+        EditorialQcResult,
+        PlanningContext(pillar="food_craving"),
+        purpose="editorial_qc",
+        prompt_version="t",
+        prompt="p",
+        images=(),
+        model=None,
+        soft_check=soft,
+    )
+    assert [r.step for r in client.requests] == ["editorial_qc", step]
+
+
+@pytest.mark.parametrize(
+    ("provider", "count"), [("agy_cli", 16), ("codex_cli", 20), ("claude_cli", 20)]
+)
+def test_the_video_check_shows_agy_at_most_sixteen_frames(provider: str, count: int) -> None:
+    planner, client = _soft_planner(provider)
+    client.queue({"decision": "pass", "summary": "Ổn", "issues": []})
+    storyboard = tuple(Path(f"frame_{i}.jpg") for i in range(20))
+    planner.editorial_qc(
+        EditorialQcRequest(timeline={}, beats=(), pillar="food_craving", storyboard=storyboard)
+    )
+    assert len(client.requests[0].images) == count

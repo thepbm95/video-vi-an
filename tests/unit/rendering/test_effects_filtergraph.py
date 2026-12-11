@@ -121,10 +121,9 @@ def test_typewriter_draws_each_word_in_place_within_one_second(
     assert [f.text for f in plan.staged if f.name in names] == words
     appear = [appears_at(drawtext(plan, name)) for name in names]
     assert appear == sorted(appear) and appear[0] == 0.0 and appear[-1] <= 1.0
-    assert plan.filter_graph.count("drawbox=") == 1
-    assert (
-        "drawbox=" in plan.filter_graph and "enable='between(t,0.000,2.000)'" in plan.filter_graph
-    )
+    # the box grows with the typed words (test_box_first) and is the whole block's box to the end
+    assert plan.filter_graph.count("drawbox=") > 1
+    assert "drawbox=" in plan.filter_graph and ",2.000)'" in plan.filter_graph
     assert all("y_align=font" in drawtext(plan, name) for name in names)
 
 
@@ -193,7 +192,7 @@ FORMAT_FOR = {
     ("motion", "zoom"),
     [
         ("zoom_in", "1+0.15*on/119"),
-        ("zoom_out", "1.15-0.15*on/119"),
+        ("zoom_out", "1+0.15*(1-min(max(on-1,0)/119,1))"),
         ("push_in", "1+0.15*min(on/18,1)"),  # 600 ms = 18 frames, then hold
     ],
 )
@@ -232,7 +231,7 @@ def test_zooms_run_after_the_crop_and_keep_size_and_length(
 # before zooms could aim: a clip with focus None must keep rendering exactly as it always did.
 CENTRED_CHAIN_HASH = {
     "zoom_in": "77a8b73a2a472fe6",
-    "zoom_out": "d5f942c66b6298c8",
+    "zoom_out": "ba94009be5a29668",
     "push_in": "9b5fd4ed8fa015b3",
 }
 
@@ -290,12 +289,14 @@ def test_a_zoom_in_without_a_focus_keeps_the_115_percent_zoom(builder: FilterGra
 
 
 def evaluate(expression: str, on: int) -> float:
-    """An FFmpeg expression of the zoom window (W, H, on, min, clip) evaluated in Python."""
+    """An FFmpeg expression of the zoom window (W, H, on, min, max, clip) evaluated in Python."""
 
     def clip_(value: float, low: float, high: float) -> float:
+        if low > high:
+            raise ValueError(f"clip low > high: {low} > {high}")
         return max(low, min(high, value))
 
-    scope = {"W": 1080, "H": 1920, "on": on, "min": min, "clip": clip_}
+    scope = {"W": 1080, "H": 1920, "on": on, "min": min, "max": max, "clip": clip_}
     return float(eval(expression, {"__builtins__": {}}, scope))  # noqa: S307 - test-made numbers
 
 
@@ -324,6 +325,36 @@ def test_a_focused_zoom_never_leaves_the_frame(
         assert end["x0"] == 0 and end["y0"] == 0 and end["x1"] < 1080
     if focus == (1.0, 1.0):
         assert end["x3"] == 1080 and end["y3"] == 1920 and end["x0"] > 0
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [None, (0.0, 0.5), (1.0, 0.5), (0.2, 0.7), (0.85, 0.25)],
+)
+def test_zoom_out_stays_at_or_above_full_frame_at_every_frame(
+    builder: FilterGraphBuilder, focus: tuple[float, float] | None
+) -> None:
+    """FFmpeg `perspective` counts `on` from 1, so frame 0..last are `on` = 1..last+1 (and an
+    extra padded/overlap frame can pass `last+1`). `zoom_out` must never drop below 1.0 or push
+    any corner outside the cropped 1080x1920 frame, even with left/right region focus."""
+    focus_dict = None if focus is None else {"x": focus[0], "y": focus[1]}
+    chain = zoom_chain(builder, "zoom_out", focus_dict)
+    corners = dict(re.findall(r"([xy][0-3])='([^']*)'", chain.split("perspective=")[1]))
+    last = 119  # 4 s at 30 fps
+    expected_top = 1.3 if focus is not None else 1.15
+    for on in (0, 1, 2, last // 2, last, last + 1, last + 5):
+        values = {name: evaluate(expr, on) for name, expr in corners.items()}
+        for name, value in values.items():
+            limit = 1080 if name.startswith("x") else 1920
+            assert -1e-6 <= value <= limit + 1e-6, (focus, on, name, value)
+        zoom_x = 1080 / (values["x1"] - values["x0"])
+        zoom_y = 1920 / (values["y2"] - values["y0"])
+        assert zoom_x >= 1.0 - 1e-9 and zoom_y >= 1.0 - 1e-9, (focus, on, zoom_x, zoom_y)
+        if on in (0, 1):
+            assert zoom_x == pytest.approx(expected_top)
+        if on >= last + 1:
+            assert zoom_x == pytest.approx(1.0)
+            assert zoom_y == pytest.approx(1.0)
 
 
 def test_spotlight_darkens_the_edges_around_its_focus(builder: FilterGraphBuilder) -> None:

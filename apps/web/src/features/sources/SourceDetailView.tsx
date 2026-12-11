@@ -8,7 +8,7 @@ import {
   type SourceDetail,
 } from "@/lib/api";
 import { useRouteId } from "@/lib/useRouteId";
-import { friendlyError } from "@/lib/labels";
+import { friendlyError, platformLabel, sourceQualityLabel } from "@/lib/labels";
 import {
   ArrowLeft,
   RefreshCw,
@@ -127,7 +127,7 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
         <button
           onClick={handleAnalyze}
           disabled={analyzing}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white font-medium text-sm transition-colors shadow-md shadow-orange-600/20"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white font-medium text-sm transition-colors shadow-md shadow-orange-600/20"
         >
           <RefreshCw className={`w-4 h-4 ${analyzing ? "animate-spin" : ""}`} />
           <span>Phân tích lại cảnh</span>
@@ -163,7 +163,7 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left 2 Cols: Player with Timeline Markers */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="rounded-2xl bg-black border border-slate-800 overflow-hidden shadow-2xl relative aspect-video flex items-center justify-center">
+          <div className="rounded-2xl bg-black border border-slate-800 overflow-hidden shadow-2xl relative aspect-[9/16] h-[70vh] w-[calc(70vh*9/16)] max-w-full mx-auto flex items-center justify-center">
             <video
               ref={videoRef}
               data-testid="video-player"
@@ -200,7 +200,7 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
                       left: `${leftPercent}%`,
                       width: `${Math.max(widthPercent, 2)}%`,
                     }}
-                    className={`absolute h-5 rounded transition-all text-[10px] font-bold flex items-center justify-center overflow-hidden border ${
+                    className={`absolute h-5 rounded transition-all text-xs font-bold flex items-center justify-center overflow-hidden border ${
                       activeSceneId === scene.id
                         ? "bg-orange-500/80 border-orange-300 text-white z-10 shadow-md shadow-orange-500/40"
                         : "bg-slate-700/70 hover:bg-slate-600 border-slate-600 text-slate-300"
@@ -211,7 +211,7 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
                 );
               })}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Mẹo: Bấm trực tiếp vào các mốc cảnh trên thanh thời gian để tua nhanh tới thời điểm bắt đầu cảnh quay.
             </p>
           </div>
@@ -223,10 +223,10 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
             </h1>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
               <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
-                Nền tảng: {source.platform.toUpperCase()}
+                Nền tảng: {platformLabel(source.platform)}
               </span>
               <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
-                Chất lượng: {source.source_quality}
+                Chất lượng: {sourceQualityLabel(source.source_quality)}
               </span>
               <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
                 Số cảnh phát hiện: {source.scene_count}
@@ -264,7 +264,7 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
 
                 {/* Keyframe thumbnail if present */}
                 {scene.keyframe_urls?.length > 0 && (
-                  <div className="aspect-video bg-slate-900 rounded-lg overflow-hidden mb-2 border border-slate-800">
+                  <div className="aspect-[9/16] w-32 max-w-full bg-slate-900 rounded-lg overflow-hidden mb-2 border border-slate-800">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={scene.keyframe_urls[0]}
@@ -284,7 +284,7 @@ export default function SourceDetailView({ sourceId }: SourceDetailViewProps) {
 
                 {/* Crop safe badge */}
                 {scene.crop_safe && (
-                  <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+                  <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-emerald-400">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>An toàn cắt dọc 9:16</span>
                   </div>

@@ -1,10 +1,13 @@
 """Read, validate and update the non-secret settings (Spec §13.6, §16). Secrets are never shown."""
 
-from typing import Any
+import logging
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
+from vian_studio.ai.base import healthcheck_of, provider_is_experimental, provider_label
+from vian_studio.ai.factory import build_provider, effective_ai_provider
 from vian_studio.api.app_settings import (
     EDITABLE,
     effective_settings,
@@ -17,6 +20,9 @@ from vian_studio.api.errors import ApiError
 from vian_studio.repositories import SettingRepository
 
 router = APIRouter(tags=["settings"])
+log = logging.getLogger(__name__)
+
+NO_IMAGES_NOTE = "Nhà cung cấp này không đọc được ảnh nên chất lượng có thể thấp hơn."
 
 
 class SettingsOut(BaseModel):
@@ -44,6 +50,19 @@ class ValidationOut(BaseModel):
     normalized: dict[str, Any]
 
 
+class AiHealthOut(BaseModel):
+    """What the "Kiểm tra kết nối" button shows. A health check never spends a model call."""
+
+    provider: str
+    label: str  # "Claude", "Codex", "Antigravity"
+    experimental: bool  # the UI adds "thử nghiệm"
+    ok: bool
+    detail: str  # plain Vietnamese for the owner
+    version: str | None = None
+    supports_images: bool
+    note: str | None = None  # e.g. quality may be lower when the provider cannot read images
+
+
 def _view(settings: SettingsDep, factory: FactoryDep) -> SettingsOut:
     overrides = stored_overrides(factory)
     return SettingsOut(
@@ -57,6 +76,48 @@ def _view(settings: SettingsDep, factory: FactoryDep) -> SettingsOut:
 @router.get("/settings", response_model=SettingsOut)
 def get_settings_view(settings: SettingsDep, factory: FactoryDep) -> SettingsOut:
     return _view(settings, factory)
+
+
+@router.get("/settings/ai/health", response_model=AiHealthOut)
+def get_ai_health(
+    settings: SettingsDep,
+    factory: FactoryDep,
+    provider: Literal["claude", "codex", "agy"] | None = None,
+) -> AiHealthOut:
+    """Is the AI tool there, which version, logged in? `provider` defaults to the one in force.
+    Runs the adapter's `healthcheck()` (version / login only), in the request's worker thread."""
+    name = provider or effective_ai_provider(factory, settings)
+    label = provider_label(name)
+    experimental = provider_is_experimental(name)
+    supports_images = True
+    note: str | None = None
+    try:
+        adapter = build_provider(settings.model_copy(update={"ai_provider": name}), role="planner")
+        result = healthcheck_of(adapter)
+        caps = getattr(adapter, "caps", None)
+        supports_images = bool(getattr(caps, "supports_images", True))
+    except Exception as exc:  # the owner gets a plain sentence; details stay in the log
+        log.warning("ai health check of %s failed: %s", name, type(exc).__name__)
+        return AiHealthOut(
+            provider=name,
+            label=label,
+            experimental=experimental,
+            ok=False,
+            detail=f"Chưa kiểm tra được {label}. Hãy thử lại sau ít phút.",
+            supports_images=supports_images,
+        )
+    if not supports_images:
+        note = NO_IMAGES_NOTE
+    return AiHealthOut(
+        provider=name,
+        label=label,
+        experimental=experimental,
+        ok=result.ok,
+        detail=result.detail,
+        version=result.version,
+        supports_images=supports_images,
+        note=note,
+    )
 
 
 @router.post("/settings/validate", response_model=ValidationOut)

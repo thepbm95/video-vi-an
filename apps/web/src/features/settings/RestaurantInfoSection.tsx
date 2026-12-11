@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { MapPin, Plus, Trash2 } from "lucide-react";
+import FilePick from "@/components/FilePick";
 import {
   getMediaUrl,
   getRestaurantInfo,
@@ -205,15 +206,12 @@ export default function RestaurantInfoSection() {
               <input value={invite} maxLength={120} onChange={(e) => setInvite(e.target.value)} className={FIELD} />
             </label>
             <p className="text-xs text-slate-500">{RESTAURANT_INVITE_NOTE}</p>
-            <label className="block text-sm text-slate-300">
-              Ảnh bản đồ (PNG hoặc JPG, tối đa 5 MB, không bắt buộc)
-              <input
-                type="file"
-                accept="image/png,image/jpeg"
-                onChange={(e) => void pickMap(e.target.files?.[0])}
-                className="block mt-1 text-xs text-slate-300"
-              />
-            </label>
+            <div className="block text-sm text-slate-300">
+              <label htmlFor="restaurant-map-file">Ảnh bản đồ (PNG hoặc JPG, tối đa 5 MB, không bắt buộc)</label>
+              <div className="mt-1">
+                <FilePick id="restaurant-map-file" accept="image/png,image/jpeg" buttonLabel="Chọn ảnh bản đồ" onChange={(e) => void pickMap(e.target.files?.[0])} />
+              </div>
+            </div>
             {mapId && (
               <button type="button" onClick={() => setMapId(null)} className="text-xs text-slate-400 underline">
                 Bỏ ảnh bản đồ
@@ -233,7 +231,7 @@ export default function RestaurantInfoSection() {
               type="button"
               disabled={!canSave}
               onClick={() => void save()}
-              className="px-4 py-2 rounded-xl bg-orange-500 text-white text-sm font-semibold disabled:opacity-40"
+              className="px-4 py-2 rounded-xl bg-orange-600 text-white text-sm font-semibold disabled:opacity-[0.48] disabled:text-slate-100"
             >
               Lưu
             </button>
@@ -245,14 +243,14 @@ export default function RestaurantInfoSection() {
             >
               <p className="text-sm font-bold text-white">{name.trim() || "Tên nhà hàng"}</p>
               {filled.slice(0, shownCount).map((b, i) => (
-                <p key={i} className="text-[10px] text-white">{`${b.name.trim()}: ${b.address.trim()}`}</p>
+                <p key={i} className="text-xs text-white">{`${b.name.trim()}: ${b.address.trim()}`}</p>
               ))}
-              {hotline.trim() && <p className="text-[10px] text-white">{`Hotline: ${hotline.trim()}`}</p>}
+              {hotline.trim() && <p className="text-xs text-white">{`Hotline: ${hotline.trim()}`}</p>}
               {savedMap && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={getMediaUrl(savedMap)} alt="Bản đồ" className="w-full rounded" />
               )}
-              <p className="text-[10px] text-amber-300">{invite.trim() || "(câu kết của kịch bản)"}</p>
+              <p className="text-xs text-amber-300">{invite.trim() || "(câu kết của kịch bản)"}</p>
             </div>
             <figcaption className="text-xs text-slate-500">Xem trước (gần đúng)</figcaption>
           </figure>

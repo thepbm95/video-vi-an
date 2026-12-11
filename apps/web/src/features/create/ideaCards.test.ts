@@ -46,6 +46,13 @@ const timeline = (id: string, extra: Record<string, unknown> = {}) =>
   }) as NonNullable<IdeaLike["timeline"]>;
 
 describe("parseIdeaSummary: tách tiêu đề / hook / tóm tắt", () => {
+  it("dọn mã kỹ thuật trong tóm tắt (keep_source_audio, tên phần video)", () => {
+    const parsed = parseIdeaSummary(
+      "Tiêu đề\nHook: Câu móc\nKể bằng hình và chữ, tắt âm thanh gốc (keep_source_audio=false). Cultural_hook (0–3s): cảnh lối vào."
+    );
+    expect(parsed.body).toBe("Kể bằng hình và chữ, tắt âm thanh gốc. Chuyện văn hoá (0–3 giây): cảnh lối vào.");
+  });
+
   it("dòng đầu là tiêu đề, dòng 'Hook:' là hook, phần còn lại là tóm tắt", () => {
     const parsed = parseIdeaSummary(
       "Chả cá lăng nướng than\nHook: Một miếng là nhớ mãi\nCá lăng tươi ướp nghệ, nướng trên than hoa.\nPhục vụ kèm bún."

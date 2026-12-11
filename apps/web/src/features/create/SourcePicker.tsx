@@ -47,9 +47,31 @@ export function sourceReady(state: SourceState): boolean {
 export interface SourcePickerProps {
   value: SourceState;
   onChange: (value: SourceState) => void;
+  /** "ed": bảng màu nâu của màn Tạo video v3 (/tao). Mặc định giữ màu cũ. */
+  tone?: "slate" | "ed";
 }
 
-export default function SourcePicker({ value, onChange }: SourcePickerProps) {
+const TONES = {
+  slate: {
+    legend: "text-sm font-semibold text-slate-200",
+    radio: "flex items-center gap-2 text-sm text-slate-200",
+    label: "block text-xs text-slate-400",
+    field: "bg-slate-950 border border-slate-700 text-white",
+    summary: "text-xs text-slate-300",
+    button: "bg-slate-800 border border-slate-700 text-white",
+  },
+  ed: {
+    legend: "text-[13px] font-semibold text-ed-text",
+    radio: "flex min-h-8 items-center gap-2 text-[13px] text-ed-text",
+    label: "block text-xs text-ed-muted",
+    field: "bg-ed-sub border border-ed-line2 text-ed-text",
+    summary: "text-xs text-ed-muted",
+    button: "bg-ed-sub border border-ed-line2 text-ed-text",
+  },
+} as const;
+
+export default function SourcePicker({ value, onChange, tone = "slate" }: SourcePickerProps) {
+  const look = TONES[tone];
   const [picking, setPicking] = useState(false);
   const openButton = useRef<HTMLButtonElement>(null);
   const set = (patch: Partial<SourceState>) => onChange({ ...value, ...patch });
@@ -66,9 +88,9 @@ export default function SourcePicker({ value, onChange }: SourcePickerProps) {
 
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-semibold text-slate-200">Nguồn clip</legend>
+      <legend className={look.legend}>Nguồn clip</legend>
       {CHOICES.map((choice) => (
-        <label key={choice} className="flex items-center gap-2 text-sm text-slate-200">
+        <label key={choice} className={look.radio}>
           <input type="radio" name="source" checked={value.choice === choice} onChange={() => set({ choice })} />
           {SOURCE_CHOICE_LABELS[choice]}
         </label>
@@ -76,14 +98,14 @@ export default function SourcePicker({ value, onChange }: SourcePickerProps) {
 
       {(value.choice === "new" || value.choice === "mixed") && (
         <div className="pl-6 space-y-1">
-          <label htmlFor="describe-days" className="block text-xs text-slate-400">
+          <label htmlFor="describe-days" className={look.label}>
             Clip nhập trong
           </label>
           <select
             id="describe-days"
             value={value.days}
             onChange={(e) => set({ days: Number(e.target.value) as NewDays })}
-            className="w-full sm:w-48 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm"
+            className={`w-full sm:w-48 px-3 py-2 rounded-xl text-sm ${look.field}`}
           >
             {DAY_CHOICES.map((days) => (
               <option key={days} value={days}>
@@ -98,7 +120,7 @@ export default function SourcePicker({ value, onChange }: SourcePickerProps) {
         <div className="pl-6 space-y-2">
           {/* Nothing picked yet: the reason is said once, under "Lên ý tưởng". */}
           {value.picked.length > 0 && (
-            <p className="text-xs text-slate-300">
+            <p className={look.summary}>
               {`Đã chọn ${value.picked.length} clip: ${value.picked.map((clip) => clip.name).join(", ")}`}
             </p>
           )}
@@ -106,7 +128,7 @@ export default function SourcePicker({ value, onChange }: SourcePickerProps) {
             ref={openButton}
             type="button"
             onClick={() => setPicking(true)}
-            className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-semibold"
+            className={`w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-semibold ${look.button}`}
           >
             Chọn clip
           </button>
@@ -115,8 +137,8 @@ export default function SourcePicker({ value, onChange }: SourcePickerProps) {
 
       {value.choice === "prefix" && (
         <div className="pl-6 space-y-1">
-          <label htmlFor="describe-prefix" className="block text-xs text-slate-400">
-            Tên file bắt đầu bằng
+          <label htmlFor="describe-prefix" className={look.label}>
+            Tên tệp bắt đầu bằng
           </label>
           <input
             id="describe-prefix"
@@ -125,7 +147,7 @@ export default function SourcePicker({ value, onChange }: SourcePickerProps) {
             value={value.prefix}
             onChange={(e) => set({ prefix: e.target.value })}
             placeholder="Ví dụ: cha-ca-lang"
-            className="w-full sm:w-72 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm"
+            className={`w-full sm:w-72 px-3 py-2 rounded-xl text-sm ${look.field}`}
           />
         </div>
       )}

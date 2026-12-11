@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from vian_studio.config import Settings, resolve_under_data_root
 from vian_studio.domain.enums import JobKind, RenderStatus, ReviewDecision
 from vian_studio.domain.errors import UnsafePathError
+from vian_studio.domain.fingerprint import timeline_fingerprint
 from vian_studio.jobs.runner import sanitize_error
 from vian_studio.jobs.schemas import JobError, RetryableJobError, WaitingJobError
 from vian_studio.jobs.service import JobService
@@ -73,6 +74,13 @@ class _Disposition:
 def _issue_line(issue: QcIssue) -> str:
     where = f" @{issue.at_ms} ms" if issue.at_ms is not None else ""
     return f"[{issue.severity}] {issue.code}{where}: {issue.message}"
+
+
+def _edited_unrendered(render: RenderJob, timeline: Timeline) -> bool:
+    """True when the draft's data differs from the data the render was made of (a person's edit
+    after the render started). A render recorded before this check has no fingerprint: False."""
+    rendered = (render.qc_report or {}).get("rendered_data")
+    return isinstance(rendered, str) and rendered != timeline_fingerprint(timeline.data)
 
 
 def pick_evenly[ItemT](items: list[ItemT], limit: int) -> list[ItemT]:
@@ -321,7 +329,11 @@ class EditorialQcService:
             depth = stored.get("revision_depth")
             depth = depth if isinstance(depth, int) else 0
             disposition = self._disposition(
-                result, depth, "revision_requested" in stored, unavailable
+                result,
+                depth,
+                "revision_requested" in stored,
+                unavailable,
+                edited_unrendered=_edited_unrendered(render, timeline),
             )
             now = utcnow()
             if render.status is not RenderStatus.REVISION_REQUESTED:
@@ -373,7 +385,12 @@ class EditorialQcService:
 
     @staticmethod
     def _disposition(
-        result: EditorialQcResult, depth: int, already_requested: bool, unavailable: str | None
+        result: EditorialQcResult,
+        depth: int,
+        already_requested: bool,
+        unavailable: str | None,
+        *,
+        edited_unrendered: bool = False,
     ) -> _Disposition:
         if unavailable is not None:
             return _Disposition(
@@ -385,6 +402,14 @@ class EditorialQcService:
         if result.decision == "human_review":
             return _Disposition(
                 "awaiting_human_review", f"Editorial QC asks for human review: {result.summary}"
+            )
+        if edited_unrendered:
+            # Claude judged the render, and a person changed the draft after it was made: the
+            # verdict is about the older version, so no automatic revision starts.
+            return _Disposition(
+                "awaiting_human_review",
+                "Bạn đã sửa sau khi dựng bản này, nên AI không tự sửa lại. "
+                "Hãy dựng lại để kiểm tra.",
             )
         if depth >= MAX_AUTO_REVISIONS or already_requested:
             return _Disposition(

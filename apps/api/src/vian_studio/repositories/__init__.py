@@ -30,6 +30,7 @@ from vian_studio.models import (
     BrandSnapshot,
     Concept,
     Embedding,
+    FeedbackEvent,
     Job,
     MenuItem,
     MusicAsset,
@@ -75,6 +76,22 @@ class SceneRepository(Repository[Scene]):
             select(Scene).where(Scene.source_video_id == source_video_id).order_by(Scene.start_ms)
         )
         return builtins.list(self.session.scalars(stmt))
+
+    def list_without_regions(self, source_video_id: uuid.UUID) -> builtins.list[Scene]:
+        """Scenes of a source no detector has written `regions` for yet, in time order."""
+        stmt = (
+            select(Scene)
+            .where(Scene.source_video_id == source_video_id, Scene.regions.is_(None))
+            .order_by(Scene.start_ms)
+        )
+        return builtins.list(self.session.scalars(stmt))
+
+    def set_regions(self, scene_id: uuid.UUID, regions: dict[str, Any] | None) -> Scene:
+        """Replace the whole JSON value (a fresh dict, so the change is always seen)."""
+        scene = self.require(scene_id)
+        scene.regions = None if regions is None else dict(regions)
+        self.session.flush()
+        return scene
 
 
 class SceneTagRepository(Repository[SceneTag]):
@@ -294,6 +311,29 @@ def _looks_secret(key: str) -> bool:
     return bool(tokens & _SECRET_KEY_TOKENS) or "api_key" in lowered or "apikey" in lowered
 
 
+class FeedbackEventRepository(Repository[FeedbackEvent]):
+    """Rows are written through `record_feedback_event` (same transaction as the change); these
+    are the plain reads."""
+
+    model = FeedbackEvent
+
+    def list_for_timeline(self, timeline_id: uuid.UUID) -> builtins.list[FeedbackEvent]:
+        stmt = (
+            select(FeedbackEvent)
+            .where(FeedbackEvent.timeline_id == timeline_id)
+            .order_by(FeedbackEvent.created_at, FeedbackEvent.id)
+        )
+        return builtins.list(self.session.scalars(stmt))
+
+    def list_for_batch(self, batch_id: uuid.UUID) -> builtins.list[FeedbackEvent]:
+        stmt = (
+            select(FeedbackEvent)
+            .where(FeedbackEvent.batch_id == batch_id)
+            .order_by(FeedbackEvent.created_at, FeedbackEvent.id)
+        )
+        return builtins.list(self.session.scalars(stmt))
+
+
 class SettingRepository(Repository[Setting]):
     """Non-secret settings only; secret-looking keys are rejected (secrets stay in `.env`)."""
 
@@ -319,6 +359,7 @@ __all__ = [
     "BrandSnapshotRepository",
     "ConceptRepository",
     "EmbeddingRepository",
+    "FeedbackEventRepository",
     "JobRepository",
     "MenuItemRepository",
     "MusicAssetRepository",

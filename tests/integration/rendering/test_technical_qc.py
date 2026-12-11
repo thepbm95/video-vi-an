@@ -10,7 +10,7 @@ from tests.helpers.timelines import make_draft
 from vian_studio.config import Settings
 from vian_studio.domain.enums import QcStatus
 from vian_studio.media.ffmpeg import resolve_tools
-from vian_studio.planning.schemas import Timeline
+from vian_studio.planning.schemas import Placement, Timeline
 from vian_studio.qc.technical import (
     TechnicalQcReport,
     TechnicalQcService,
@@ -110,6 +110,93 @@ def test_a_black_frame_burst_fails(
     finding = next(f for f in report.errors if f.code == "black_frames")
     assert finding.at_ms is not None and 9_500 <= finding.at_ms <= 10_500
     assert report.metrics["black_segments"]
+
+
+def test_a_single_black_frame_fails(
+    service: TechnicalQcService, timeline: Timeline, tmp_path: Path
+) -> None:
+    """K2 gate: one all-black frame at a cut (video 2b, 14.6 s) slipped through blackdetect's
+    old 500 ms minimum."""
+    path = make_video(
+        tmp_path / "one_frame.mp4",
+        vf="drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='eq(n,438)'",  # frame 438 = 14.6 s
+    )
+    report = service.check(path, timeline)
+    assert "black_frames" in codes(report)
+    finding = next(f for f in report.errors if f.code == "black_frames")
+    assert finding.at_ms is not None and 14_500 <= finding.at_ms <= 14_700
+    assert report.metrics["black_dips"] == []
+
+
+def test_a_black_half_with_a_thin_picture_between_two_bars_fails(
+    service: TechnicalQcService, timeline: Timeline, tmp_path: Path
+) -> None:
+    """K4 V3: the first frame was a thin slice of the clip between two black bars, a black half,
+    and `blackdetect` saw nothing (the frame is not black whole)."""
+    path = make_video(
+        tmp_path / "bars.mp4",
+        vf="drawbox=x=0:y=0:w=iw:h=ih*0.41:color=black:t=fill:enable='lt(t,0.5)',"
+        "drawbox=x=0:y=ih*0.59:w=iw:h=ih*0.41:color=black:t=fill:enable='lt(t,0.5)'",
+    )
+    report = service.check(path, timeline)
+    assert report.status is QcStatus.FAILED
+    assert "black_edge" in codes(report)
+    finding = next(f for f in report.errors if f.code == "black_edge")
+    assert finding.at_ms == 0
+    assert report.metrics["black_edges"][0]["start_ms"] == 0
+    assert 400 <= report.metrics["black_edges"][0]["end_ms"] <= 700
+    assert "black_frames" not in codes(report)
+
+
+def test_a_band_along_the_bottom_edge_fails_and_thin_bars_do_not(
+    service: TechnicalQcService, timeline: Timeline, tmp_path: Path
+) -> None:
+    low = make_video(
+        tmp_path / "low.mp4",
+        vf="drawbox=x=0:y=ih*0.6:w=iw:h=ih*0.4:color=black:t=fill:enable='between(t,4,5)'",
+    )
+    assert "black_edge" in codes(service.check(low, timeline))
+    thin = make_video(
+        tmp_path / "thin.mp4",
+        vf="drawbox=x=0:y=0:w=iw:h=ih*0.2:color=black:t=fill:enable='lt(t,1)',"
+        "drawbox=x=0:y=ih*0.8:w=iw:h=ih*0.2:color=black:t=fill:enable='lt(t,1)'",
+    )  # the letterbox's own first frame: 20 % bars
+    assert "black_edge" not in codes(service.check(thin, timeline))
+
+
+def test_a_clean_fixture_has_no_black_edge(
+    service: TechnicalQcService, timeline: Timeline, clean_file: Path
+) -> None:
+    report = service.check(clean_file, timeline)
+    assert report.metrics["black_edges"] == []
+
+
+def dip_timeline(timeline: Timeline, transition: str) -> Timeline:
+    """`timeline` with the first clip leaving by `transition` (its boundary is at 2.0 s)."""
+    clips = list(timeline.tracks.video)
+    clips[0] = clips[0].model_copy(update={"transition_out": transition})
+    tracks = timeline.tracks.model_copy(update={"video": clips})
+    return timeline.model_copy(update={"tracks": tracks})
+
+
+def test_the_black_of_a_fade_black_transition_is_not_a_defect(
+    service: TechnicalQcService, timeline: Timeline, tmp_path: Path
+) -> None:
+    path = make_video(
+        tmp_path / "dip.mp4",
+        vf="drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,2.05,2.2)'",
+    )
+    dipped = service.check(path, dip_timeline(timeline, "fade_black"))
+    assert "black_frames" not in codes(dipped)
+    assert dipped.metrics["black_segments"] == []
+    assert len(dipped.metrics["black_dips"]) == 1
+    # the same black under a plain cut (or far from the dip) is a defect
+    assert "black_frames" in codes(service.check(path, dip_timeline(timeline, "cut")))
+    far = make_video(
+        tmp_path / "far.mp4",
+        vf="drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,9.05,9.2)'",
+    )
+    assert "black_frames" in codes(service.check(far, dip_timeline(timeline, "fade_black")))
 
 
 @pytest.mark.parametrize("gain", ["volume=12.0", "volume=40.0"])
@@ -241,6 +328,44 @@ def test_subtitle_overflow_fails(
     assert "text_overflow" in codes(service.check(clean_file, late))
 
 
+def test_a_placed_text_is_checked_where_it_is_placed_and_turned(
+    service: TechnicalQcService, timeline: Timeline, clean_file: Path
+) -> None:
+    def overflows(placement: Placement | None) -> bool:
+        placed = timeline.model_copy(deep=True)
+        placed.tracks.text[1] = placed.tracks.text[1].model_copy(
+            update={"text": "Cơm ngon", "placement": placement}
+        )
+        return "text_overflow" in codes(service.check(clean_file, placed))
+
+    assert not overflows(Placement(x=0.5, y=0.5))
+    assert overflows(Placement(x=0.5, y=0.95))
+    assert not overflows(Placement(x=0.5, y=260 / 1920))
+    assert overflows(Placement(x=0.5, y=260 / 1920, rotation=30))
+    assert overflows(Placement(x=0.5, y=0.5, scale=0.5))
+
+
+def test_with_text_looks_on_a_look_is_judged_by_its_picture_box(
+    timeline: Timeline, clean_file: Path
+) -> None:
+    """Too wide as plain text (ApproxMeasure), drawn as look 1 it fits: with
+    `render_text_looks` QC judges the picture's box, the one the renderer drew."""
+
+    def overflows(looks: bool, look: str | None) -> bool:
+        settings = Settings(_env_file=None, render_fps=30, render_text_looks=looks)
+        qc = TechnicalQcService(settings, resolve_tools(settings), TextLayouter(ApproxMeasure()))
+        looked = timeline.model_copy(deep=True)
+        looked.tracks.text[1] = looked.tracks.text[1].model_copy(
+            update={"text": "lì" * 16, "look": look}
+        )
+        return "text_overflow" in codes(qc.check(clean_file, looked))
+
+    ffmpeg_binary()
+    assert overflows(False, "1")
+    assert not overflows(True, "1")
+    assert overflows(True, "30")  # not drawn (no number to count to): judged as plain text
+
+
 def test_text_ending_at_the_planned_end_passes_when_transitions_shorten_the_video(
     service: TechnicalQcService, timeline: Timeline, tmp_path: Path
 ) -> None:
@@ -300,3 +425,32 @@ def test_the_expected_duration_follows_the_plan(
     assert service.check(clean_file, timeline, expected_duration_ms=15_000).passed
     report = service.check(clean_file, timeline, expected_duration_ms=13_000)
     assert "duration_mismatch" in codes(report)
+
+
+def test_slow_closeup_at_35s_with_end_card_passes_qc_duration_window(
+    service: TechnicalQcService, tmp_path: Path
+) -> None:
+    from tests.helpers.timelines import make_effect_draft
+
+    plan_steps = (
+        ("hook", 4000),
+        *(("detail", 4000),) * 6,
+        ("resolution", 3500),
+        ("resolution", 3500),
+    )
+    closeup = make_effect_draft(
+        make_bounds(9),
+        lambda raw: raw["timeline"].update(end_card=True),
+        video_format="slow_closeup",
+        plan=plan_steps,
+    ).timeline
+    assert closeup.duration_ms == 35_000
+    mp4 = make_video(tmp_path / "closeup_37_5s.mp4", seconds=37.5)
+    report = service.check(
+        mp4,
+        closeup,
+        expected_duration_ms=37_500,
+        end_card_ms=2_500,
+    )
+    assert report.passed, report.errors
+    assert not codes(report) & {"duration", "duration_mismatch"}

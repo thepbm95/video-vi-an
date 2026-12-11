@@ -1,10 +1,12 @@
 """Intro motions (rack_focus, letterbox, shutter): each acts on the first moments of a clip and
-keeps its slot. rack_focus starts very soft and focuses within 0.73 s (a chain of gblur with a frame
-window each, no sendcmd) with a 6 % zoom that settles; letterbox opens two black bars from an 18 %
-slit within 0.8 s; shutter flashes white for five frames, freezes the picture (zoom 105 -> 100 %,
-white photo border) for 0.65 s and then plays on, the same number of frames as before. A clip too
-short for the effect is drawn without motion (warning, never an error); a shutter clip's own sound
-is silence (its picture is paused), the sound of the others is not touched."""
+keeps its slot. rack_focus starts very soft and focuses within 0.73 s (a chain of gblur with a
+frame window each, no sendcmd) with a 6 % zoom that settles; letterbox opens two black bars from
+28 % of the height each, holds 0.1 s and slides off within 0.85 s (ease-out); shutter flashes
+white for five frames, freezes the picture (zoom 105 -> 100 %, white photo border) for 0.65 s and
+then plays on, the same number of frames as
+before. A clip too short for the effect is drawn without motion (warning, never an error); a
+shutter clip's own sound is silence (its picture is paused), the sound of the others is not
+touched."""
 
 import re
 from pathlib import Path
@@ -29,6 +31,7 @@ from vian_studio.rendering.filtergraph import (
     RenderAssets,
     RenderQuality,
     letterbox_frames,
+    letterbox_hold_frames,
     rack_sigma,
     rack_windows,
     shutter_plan,
@@ -102,7 +105,7 @@ def warnings_of(plan: FfmpegPlan) -> list[str]:
 def test_the_minimum_slots() -> None:
     assert (RACK_MIN_MS, LETTERBOX_MIN_MS, SHUTTER_MIN_MS) == (1000, 1000, 1200)
     assert RACK_STEPS == 11
-    assert LETTERBOX_OPEN == 0.18
+    assert LETTERBOX_OPEN == 0.44
     assert SHUTTER_FLASH == (1.0, 1.0, 0.7, 0.4, 0.18)
 
 
@@ -160,8 +163,9 @@ def test_the_shutter_fits_in_its_slot(fps: int) -> None:
 
 
 @pytest.mark.parametrize("fps", [24, 30, 60])
-def test_the_letterbox_opens_in_0_8_seconds(fps: int) -> None:
-    assert letterbox_frames(fps) == round(0.8 * fps)
+def test_the_letterbox_holds_0_1_seconds_then_slides_off_in_0_85_seconds(fps: int) -> None:
+    assert letterbox_hold_frames(fps) == round(0.1 * fps)
+    assert letterbox_frames(fps) == round(0.85 * fps)
 
 
 # ---------------------------------------------------------------- rack_focus
@@ -220,22 +224,28 @@ def test_letterbox_is_two_black_bars_that_slide_off_with_their_own_pads() -> Non
     assert "[lb1p];" in text and "[lb1t]" in text and "[lb1b]" in text and "[lb1o]" in text
     assert text.count("overlay=") == 2 and text.count(":eval=frame:eof_action=pass") == 2
     frames = letterbox_frames(FPS)
-    # each bar lasts 0.8 s + 2 frames, then the picture passes as it is (nothing is made for the
-    # rest of the clip)
-    seconds = f"{(frames + 2) / FPS:.3f}"
+    # each bar lasts the 0.1 s hold (3 frames at 30 fps) + the 0.85 s slide + 2 frames, then the
+    # picture passes as it is (nothing is made for the rest of the clip)
+    seconds = f"{(3 + frames + 2) / FPS:.3f}"
     assert text.count(f":r={FPS}:d={seconds},format=yuv420p[") == 2
     assert "shortest" not in text
     assert text.endswith("[v1]")
 
 
-def test_letterbox_starts_as_an_18_percent_slit_not_a_black_frame() -> None:
+def test_letterbox_starts_with_bars_of_28_percent_each_not_a_black_half() -> None:
     text = clip_chain(build(draft_with("letterbox")))
     top = re.search(r"overlay=x=0:y='([^']+)'", text)
     assert top is not None
     expr = top.group(1)
-    assert "0.18" in expr
-    # at frame 0 the smoothstep is 0: the bars sit 18 % open, the slit is 18 % of the height
-    assert "n/" + str(letterbox_frames(FPS)) in expr
+    assert "0.44" in expr
+    # the bars sit 44 % open for the first 0.1 s (3 frames at 30 fps): each covers
+    # (1 - 0.44) / 2 = 28 % of the height, under the 30 % the QC calls a black edge (K4 V3 opened
+    # on a black half; K4 Neon: 20 % bars were a thin rule, 28 % keeps the cinema frame)
+    assert (1 - LETTERBOX_OPEN) / 2 < 0.30
+    # the slide starts after the hold: clip((n-3)/26) = 26 frames of 0.85 s at 30 fps
+    assert "clip((n-3)/26,0,1)" in expr
+    # ease-out cubic 1-(1-t)^3 (not the smoothstep of K4): a fast start, a soft landing
+    assert "(1-(1-clip((n-3)/26,0,1))*(1-clip((n-3)/26,0,1))*(1-clip((n-3)/26,0,1)))" in expr
     assert "smoothstep" not in expr  # numbers and operators only
 
 

@@ -43,7 +43,7 @@ function IdeaBody({ text, lines }: { text: string; lines: 2 | 3 }) {
         <button
           type="button"
           onClick={() => setExpanded((value) => !value)}
-          className="text-[11px] font-medium text-orange-400 hover:text-orange-300"
+          className="text-xs font-medium text-orange-400 hover:text-orange-300"
         >
           {expanded ? "Thu gọn" : "Xem thêm"}
         </button>
@@ -103,7 +103,7 @@ export default function IdeaCard({
         ))}
         {isRendered(timeline) && <ChipBadge chip={{ label: "Đã dựng", tone: "green" }} />}
         {timeline?.featured && <ChipBadge chip={{ label: "Được chọn", tone: "amber" }} />}
-        <span data-testid="idea-time" title="Ngày giờ tạo (giờ Việt Nam)" className="ml-auto text-[11px] font-mono text-slate-400">
+        <span data-testid="idea-time" title="Ngày giờ tạo (giờ Việt Nam)" className="ml-auto text-xs font-mono text-slate-400">
           {formatStamp(concept.created_at)}
         </span>
         {timeline && (
@@ -113,7 +113,7 @@ export default function IdeaCard({
             aria-pressed={timeline.featured}
             disabled={featureBusy}
             onClick={() => onToggleFeatured(timeline.id, !timeline.featured)}
-            className={`p-1 rounded-lg border disabled:opacity-50 ${
+            className={`p-1 rounded-lg border disabled:opacity-[0.48] ${
               timeline.featured
                 ? "bg-amber-500/10 border-amber-500/40 text-amber-300"
                 : "bg-slate-800 border-slate-700 text-slate-400 hover:text-amber-300"
@@ -124,16 +124,16 @@ export default function IdeaCard({
         )}
       </div>
       {featureError && (
-        <p role="alert" className="text-red-400 text-[11px]">
+        <p role="alert" className="text-red-400 text-xs">
           {featureError}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">
           {pillarLabel(concept.pillar)}
         </span>
         {videoFormat && (
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/10 text-sky-300 border border-sky-500/20">
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/10 text-sky-300 border border-sky-500/20">
             {videoFormat}
           </span>
         )}
@@ -141,7 +141,7 @@ export default function IdeaCard({
       <h3 className="text-base font-bold text-white leading-snug">{parsed.title}</h3>
       {parsed.hook && (
         <p className="text-sm leading-snug">
-          <span className="mr-2 text-[10px] font-bold uppercase tracking-wider text-orange-400">Chữ mở đầu</span>
+          <span className="mr-2 text-xs font-bold uppercase tracking-wider text-orange-400">Chữ mở đầu</span>
           <span className="italic text-amber-200">{parsed.hook}</span>
         </p>
       )}

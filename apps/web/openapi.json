@@ -1,6 +1,628 @@
 {
   "components": {
     "schemas": {
+      "AddTextOp": {
+        "additionalProperties": false,
+        "properties": {
+          "animation": {
+            "default": "none",
+            "enum": [
+              "none",
+              "pop",
+              "fade",
+              "typewriter",
+              "highlight",
+              "wave",
+              "bounce",
+              "slide_in",
+              "shake_text",
+              "color_shift",
+              "karaoke",
+              "slam",
+              "marker",
+              "punch"
+            ],
+            "title": "Animation",
+            "type": "string"
+          },
+          "end_ms": {
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "highlight_text": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlight Text"
+          },
+          "op": {
+            "const": "add_text",
+            "title": "Op",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "style": {
+            "default": "body",
+            "enum": [
+              "body",
+              "cta"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "text",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "AddTextOp",
+        "type": "object"
+      },
+      "AiHealthOut": {
+        "description": "What the \"Kiểm tra kết nối\" button shows. A health check never spends a model call.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "experimental": {
+            "title": "Experimental",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "supports_images": {
+            "title": "Supports Images",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "provider",
+          "label",
+          "experimental",
+          "ok",
+          "detail",
+          "supports_images"
+        ],
+        "title": "AiHealthOut",
+        "type": "object"
+      },
+      "AnimatedCandidateOut": {
+        "properties": {
+          "dish": {
+            "title": "Dish",
+            "type": "string"
+          },
+          "excluded": {
+            "title": "Excluded",
+            "type": "boolean"
+          },
+          "scene_id": {
+            "format": "uuid",
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "thumbnail_url": {
+            "title": "Thumbnail Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dish",
+          "scene_id",
+          "thumbnail_url",
+          "excluded"
+        ],
+        "title": "AnimatedCandidateOut",
+        "type": "object"
+      },
+      "AnimatedExclusionIn": {
+        "properties": {
+          "scene_id": {
+            "format": "uuid",
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id"
+        ],
+        "title": "AnimatedExclusionIn",
+        "type": "object"
+      },
+      "AnimatedExclusionOut": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "excluded": {
+            "title": "Excluded",
+            "type": "boolean"
+          },
+          "excluded_scenes": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Excluded Scenes",
+            "type": "array"
+          },
+          "scene_id": {
+            "format": "uuid",
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template",
+          "scene_id",
+          "excluded",
+          "changed",
+          "excluded_scenes"
+        ],
+        "title": "AnimatedExclusionOut",
+        "type": "object"
+      },
+      "AnimatedOptionsOut": {
+        "properties": {
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "seconds": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Seconds",
+            "type": "array"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/AnimatedTemplateOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "seconds",
+          "label",
+          "templates"
+        ],
+        "title": "AnimatedOptionsOut",
+        "type": "object"
+      },
+      "AnimatedSceneIn": {
+        "properties": {
+          "board_shot_index": {
+            "anyOf": [
+              {
+                "maximum": 11.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board Shot Index"
+          },
+          "concept_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "dish": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish"
+          },
+          "seconds": {
+            "default": 3,
+            "enum": [
+              2,
+              3,
+              5
+            ],
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "shot_index": {
+            "anyOf": [
+              {
+                "maximum": 11.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shot Index"
+          },
+          "template": {
+            "$ref": "#/components/schemas/AnimatedTemplate"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "title": "AnimatedSceneIn",
+        "type": "object"
+      },
+      "AnimatedTemplate": {
+        "enum": [
+          "dish_title",
+          "logo3d",
+          "dish_carousel",
+          "price_card",
+          "place_card",
+          "intro_card"
+        ],
+        "title": "AnimatedTemplate",
+        "type": "string"
+      },
+      "AnimatedTemplateOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/AnimatedCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "dishes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dishes",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_dish": {
+            "title": "Needs Dish",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "note",
+          "needs_dish",
+          "available"
+        ],
+        "title": "AnimatedTemplateOut",
+        "type": "object"
+      },
+      "AnimationOption": {
+        "properties": {
+          "id": {
+            "enum": [
+              "none",
+              "pop",
+              "fade",
+              "typewriter",
+              "highlight",
+              "wave",
+              "bounce",
+              "slide_in",
+              "shake_text",
+              "color_shift",
+              "karaoke",
+              "slam",
+              "marker",
+              "punch"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "AnimationOption",
+        "type": "object"
+      },
+      "Annotation": {
+        "additionalProperties": false,
+        "description": "A ring or an arrow drawn over a clip by code (rendering/annotations.py), by staff in the\neditor, never asked of the LLM. A ring is an ellipse of width = height x `aspect` centred at\n`placement` (its scale and turn apply); an arrow runs from the edge of the text box `text_ref`\nto `target` (both then needed) or, without a text, points down from `placement`, turned by\nits rotation. `start_ms` and `end_ms` are on the clip's own clock (None = the whole clip).",
+        "properties": {
+          "aspect": {
+            "default": 1.0,
+            "maximum": 2.0,
+            "minimum": 0.5,
+            "title": "Aspect",
+            "type": "number"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vi_an_brown",
+                  "earth_brown",
+                  "earth_orange",
+                  "beige"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "draw_on": {
+            "default": true,
+            "title": "Draw On",
+            "type": "boolean"
+          },
+          "end_ms": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ms"
+          },
+          "kind": {
+            "enum": [
+              "ring",
+              "arrow"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          },
+          "start_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Focus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text_ref": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Ref"
+          }
+        },
+        "required": [
+          "kind",
+          "placement"
+        ],
+        "title": "Annotation",
+        "type": "object"
+      },
+      "Bounds": {
+        "description": "The smallest upright box around a block once it is turned.",
+        "properties": {
+          "bottom": {
+            "title": "Bottom",
+            "type": "integer"
+          },
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          },
+          "right": {
+            "title": "Right",
+            "type": "integer"
+          },
+          "top": {
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "left",
+          "top",
+          "right",
+          "bottom"
+        ],
+        "title": "Bounds",
+        "type": "object"
+      },
+      "Box": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          },
+          "top": {
+            "title": "Top",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "left",
+          "top",
+          "width",
+          "height"
+        ],
+        "title": "Box",
+        "type": "object"
+      },
       "Branch": {
         "additionalProperties": false,
         "properties": {
@@ -33,6 +655,42 @@
         ],
         "title": "BrandSnapshotStatus",
         "type": "string"
+      },
+      "ClaimChangeOut": {
+        "description": "What the edit did to the dish confirmations of the script.",
+        "properties": {
+          "action": {
+            "enum": [
+              "added",
+              "not_added",
+              "removed",
+              "trimmed"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "dish_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish Name"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "message"
+        ],
+        "title": "ClaimChangeOut",
+        "type": "object"
       },
       "ClaimView": {
         "properties": {
@@ -140,6 +798,90 @@
         "title": "ClaimView",
         "type": "object"
       },
+      "ClipAnnotationsPatch": {
+        "additionalProperties": false,
+        "description": "The rings and arrows of one clip, replaced as a whole (at most two); an empty list takes\nthem all away.",
+        "properties": {
+          "annotations": {
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            },
+            "maxItems": 2,
+            "title": "Annotations",
+            "type": "array"
+          },
+          "clip_index": {
+            "minimum": 0.0,
+            "title": "Clip Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "clip_index",
+          "annotations"
+        ],
+        "title": "ClipAnnotationsPatch",
+        "type": "object"
+      },
+      "ClipPlacementsPatch": {
+        "additionalProperties": false,
+        "description": "Where the effects of one clip sit (a slot set to null goes back to the renderer's own) and\nwhen its lid comes off. `steam_open_ms` is ms from the start of the clip, 0 up to its length;\nnull takes it away. A field that is left out stays.",
+        "properties": {
+          "clip_index": {
+            "minimum": 0.0,
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "placements": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Placement"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "minProperties": 1,
+                "propertyNames": {
+                  "enum": [
+                    "sticker",
+                    "glass_tag",
+                    "steam",
+                    "numeral"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placements"
+          },
+          "steam_open_ms": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steam Open Ms"
+          }
+        },
+        "required": [
+          "clip_index"
+        ],
+        "title": "ClipPlacementsPatch",
+        "type": "object"
+      },
       "ConceptApproveIn": {
         "additionalProperties": false,
         "properties": {
@@ -161,10 +903,54 @@
       },
       "ConceptOut": {
         "properties": {
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
+          "coverage_missing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage Missing"
+          },
+          "coverage_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage Ok"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
           },
           "format": {
             "anyOf": [
@@ -205,6 +991,17 @@
             ],
             "title": "Score"
           },
+          "shot_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shot Count"
+          },
           "status": {
             "$ref": "#/components/schemas/ConceptStatus"
           },
@@ -243,6 +1040,285 @@
         ],
         "title": "ContentPillar",
         "type": "string"
+      },
+      "CoverageChoiceOut": {
+        "description": "The way staff picked for the missing shots; kept while shots are still missing.",
+        "properties": {
+          "action": {
+            "enum": [
+              "upload",
+              "animated",
+              "flow",
+              "edit_idea"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "cost_confirmed": {
+            "default": false,
+            "title": "Cost Confirmed",
+            "type": "boolean"
+          },
+          "shots": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Shots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "CoverageChoiceOut",
+        "type": "object"
+      },
+      "CoverageOfferOut": {
+        "description": "One of the four ways to answer a missing shot, in words staff read. Never an AI filling\nthe gap: a clip is shot, made as an animation or by Flow and imported, or the idea changes.",
+        "properties": {
+          "action": {
+            "enum": [
+              "upload",
+              "animated",
+              "flow",
+              "edit_idea"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_confirm": {
+            "default": false,
+            "title": "Needs Confirm",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "note"
+        ],
+        "title": "CoverageOfferOut",
+        "type": "object"
+      },
+      "CoverageResolutionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "upload",
+              "animated",
+              "flow",
+              "edit_idea"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirm_cost": {
+            "default": false,
+            "title": "Confirm Cost",
+            "type": "boolean"
+          },
+          "flow_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/FlowShotIn"
+            },
+            "maxItems": 12,
+            "title": "Flow Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "CoverageResolutionIn",
+        "type": "object"
+      },
+      "CoverageResolutionOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "upload",
+              "animated",
+              "flow",
+              "edit_idea"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "concept_id": {
+            "format": "uuid",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/StoryboardCoverageOut"
+          },
+          "flow_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/FlowJob"
+            },
+            "title": "Flow Jobs",
+            "type": "array"
+          },
+          "has_storyboard": {
+            "title": "Has Storyboard",
+            "type": "boolean"
+          },
+          "idea_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idea Hint"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "shots": {
+            "items": {
+              "$ref": "#/components/schemas/MissingShotRefOut"
+            },
+            "title": "Shots",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConceptStatus"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "concept_id",
+          "status",
+          "has_storyboard",
+          "coverage",
+          "action",
+          "shots",
+          "waiting",
+          "message"
+        ],
+        "title": "CoverageResolutionOut",
+        "type": "object"
+      },
+      "CoverageStateOut": {
+        "description": "The library check of one idea, with where the idea stands.",
+        "properties": {
+          "concept_id": {
+            "format": "uuid",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/StoryboardCoverageOut"
+          },
+          "has_storyboard": {
+            "title": "Has Storyboard",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConceptStatus"
+          }
+        },
+        "required": [
+          "concept_id",
+          "status",
+          "has_storyboard",
+          "coverage"
+        ],
+        "title": "CoverageStateOut",
+        "type": "object"
+      },
+      "CoveredShotOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "shot_index": {
+            "title": "Shot Index",
+            "type": "integer"
+          },
+          "shot_query": {
+            "title": "Shot Query",
+            "type": "string"
+          },
+          "status": {
+            "default": "covered",
+            "enum": [
+              "covered",
+              "covered_with_notice"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shot_index",
+          "description",
+          "shot_query",
+          "scene_id",
+          "score"
+        ],
+        "title": "CoveredShotOut",
+        "type": "object"
       },
       "DecisionIn": {
         "additionalProperties": false,
@@ -340,6 +1416,28 @@
                 "type": "null"
               }
             ]
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "origin_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Label"
           },
           "sample_frames": {
             "items": {
@@ -599,6 +1697,10 @@
       },
       "DishLabelSummary": {
         "properties": {
+          "ai_clips": {
+            "title": "Ai Clips",
+            "type": "integer"
+          },
           "clips_done": {
             "title": "Clips Done",
             "type": "integer"
@@ -640,7 +1742,8 @@
           "clips_reconfirm",
           "scenes_covered",
           "scenes_total",
-          "orphaned_labels"
+          "orphaned_labels",
+          "ai_clips"
         ],
         "title": "DishLabelSummary",
         "type": "object"
@@ -793,6 +1896,47 @@
         "title": "DishSuggestionOut",
         "type": "object"
       },
+      "EditFix": {
+        "description": "Something the house rules changed after the edit, in words staff read.",
+        "properties": {
+          "clip_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clip Index"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "text_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Index"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "EditFix",
+        "type": "object"
+      },
       "EditIn": {
         "additionalProperties": false,
         "properties": {
@@ -861,6 +2005,81 @@
         "title": "EditTextIn",
         "type": "object"
       },
+      "EffectChange": {
+        "properties": {
+          "after": {
+            "title": "After"
+          },
+          "before": {
+            "title": "Before"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "field_label": {
+            "title": "Field Label",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "new_index": {
+            "title": "New Index",
+            "type": "integer"
+          },
+          "old_index": {
+            "title": "Old Index",
+            "type": "integer"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id",
+          "old_index",
+          "new_index",
+          "field",
+          "field_label",
+          "message"
+        ],
+        "title": "EffectChange",
+        "type": "object"
+      },
+      "EventRef": {
+        "description": "A feedback event a request wrote: its id (an undo points at it), its kind, and the position\nof its change in the request: `ops` of the edit; `texts`, then `clips`, of the overlays patch.\nNone for a setting that is not in one of those lists (the font pack, the checklist corner).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "op_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Op Index"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "EventRef",
+        "type": "object"
+      },
       "EvidenceStatus": {
         "description": "Menu/dish evidence (Spec §15.4).",
         "enum": [
@@ -894,6 +2113,238 @@
         ],
         "title": "FeedbackEffect",
         "type": "string"
+      },
+      "FeedbackEventOut": {
+        "description": "A stored event. `source`, `kind` and `status` are plain strings here, so an old row with a\nvalue this version no longer lists is still readable.",
+        "properties": {
+          "actor_id": {
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Ms"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "clip_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clip Index"
+          },
+          "concept_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "lesson_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Id"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Text"
+          },
+          "render_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Id"
+          },
+          "result_timeline_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Timeline Id"
+          },
+          "scene_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Ref"
+          },
+          "shot_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shot Index"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Ref"
+          },
+          "timeline_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeline Id"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "project_id",
+          "source",
+          "kind",
+          "reason_codes",
+          "actor_id",
+          "actor_name",
+          "status"
+        ],
+        "title": "FeedbackEventOut",
+        "type": "object"
       },
       "FeedbackIn": {
         "additionalProperties": false,
@@ -1178,9 +2629,586 @@
         "title": "FeedbackSceneOut",
         "type": "object"
       },
+      "FieldChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "field_label": {
+            "title": "Field Label",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "field_label",
+          "message"
+        ],
+        "title": "FieldChange",
+        "type": "object"
+      },
+      "FlowFrame": {
+        "additionalProperties": false,
+        "description": "One real picture: the n-th keyframe (1-based) of a scene in the library, and the file it\nwas copied to inside the package.",
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "keyframe": {
+            "minimum": 1.0,
+            "title": "Keyframe",
+            "type": "integer"
+          },
+          "scene_id": {
+            "format": "uuid",
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id",
+          "keyframe"
+        ],
+        "title": "FlowFrame",
+        "type": "object"
+      },
+      "FlowJob": {
+        "additionalProperties": false,
+        "description": "The package, as stored in `Concept.data[\"flow_jobs\"]` and written to `spec.json`.",
+        "properties": {
+          "aspect_ratio": {
+            "default": "9:16",
+            "title": "Aspect Ratio",
+            "type": "string"
+          },
+          "balance": {
+            "default": "Thiếu ở nguồn",
+            "title": "Balance",
+            "type": "string"
+          },
+          "concept_id": {
+            "format": "uuid",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "cost_confirmed": {
+            "title": "Cost Confirmed",
+            "type": "boolean"
+          },
+          "cost_credits": {
+            "default": 10,
+            "title": "Cost Credits",
+            "type": "integer"
+          },
+          "cost_label": {
+            "default": "10 lượt mỗi lần tạo",
+            "title": "Cost Label",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "dish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish"
+          },
+          "end": {
+            "$ref": "#/components/schemas/FlowFrame"
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "insert_at": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insert At"
+          },
+          "inserted": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inserted"
+          },
+          "model": {
+            "default": "Veo 3.1 - Lite",
+            "title": "Model",
+            "type": "string"
+          },
+          "owner_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Owner Steps",
+            "type": "array"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "prompt_seconds": {
+            "title": "Prompt Seconds",
+            "type": "integer"
+          },
+          "shot_description": {
+            "title": "Shot Description",
+            "type": "string"
+          },
+          "shot_index": {
+            "title": "Shot Index",
+            "type": "integer"
+          },
+          "situation": {
+            "title": "Situation",
+            "type": "string"
+          },
+          "situation_label": {
+            "title": "Situation Label",
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "start": {
+            "$ref": "#/components/schemas/FlowFrame"
+          },
+          "status": {
+            "default": "waiting_owner",
+            "enum": [
+              "waiting_owner",
+              "imported",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "timeline_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeline Id"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "concept_id",
+          "shot_index",
+          "shot_description",
+          "situation",
+          "situation_label",
+          "prompt",
+          "prompt_seconds",
+          "start",
+          "end",
+          "cost_confirmed",
+          "created_at",
+          "created_by"
+        ],
+        "title": "FlowJob",
+        "type": "object"
+      },
+      "FlowJobIn": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_cost": {
+            "default": false,
+            "title": "Confirm Cost",
+            "type": "boolean"
+          },
+          "dish": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish"
+          },
+          "end": {
+            "$ref": "#/components/schemas/FrameIn"
+          },
+          "shot_index": {
+            "minimum": 0.0,
+            "title": "Shot Index",
+            "type": "integer"
+          },
+          "situation": {
+            "title": "Situation",
+            "type": "string"
+          },
+          "start": {
+            "$ref": "#/components/schemas/FrameIn"
+          }
+        },
+        "required": [
+          "shot_index",
+          "situation",
+          "start",
+          "end"
+        ],
+        "title": "FlowJobIn",
+        "type": "object"
+      },
+      "FlowJobsOut": {
+        "properties": {
+          "concept_id": {
+            "format": "uuid",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/FlowJob"
+            },
+            "title": "Jobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concept_id",
+          "jobs"
+        ],
+        "title": "FlowJobsOut",
+        "type": "object"
+      },
+      "FlowOptionsOut": {
+        "description": "What staff pick from, and what Flow costs (the balance is not readable from Flow).",
+        "properties": {
+          "balance": {
+            "title": "Balance",
+            "type": "string"
+          },
+          "cost_credits": {
+            "title": "Cost Credits",
+            "type": "integer"
+          },
+          "cost_label": {
+            "title": "Cost Label",
+            "type": "string"
+          },
+          "owner_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Owner Steps",
+            "type": "array"
+          },
+          "situations": {
+            "items": {
+              "$ref": "#/components/schemas/FlowSituationOut"
+            },
+            "title": "Situations",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "situations",
+          "cost_credits",
+          "cost_label",
+          "balance",
+          "owner_steps",
+          "warnings"
+        ],
+        "title": "FlowOptionsOut",
+        "type": "object"
+      },
+      "FlowShotIn": {
+        "additionalProperties": false,
+        "description": "What staff choose for ONE missing shot (the agreement to the cost is given once, apart).",
+        "properties": {
+          "dish": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish"
+          },
+          "end": {
+            "$ref": "#/components/schemas/FrameIn"
+          },
+          "shot_index": {
+            "minimum": 0.0,
+            "title": "Shot Index",
+            "type": "integer"
+          },
+          "situation": {
+            "title": "Situation",
+            "type": "string"
+          },
+          "start": {
+            "$ref": "#/components/schemas/FrameIn"
+          }
+        },
+        "required": [
+          "shot_index",
+          "situation",
+          "start",
+          "end"
+        ],
+        "title": "FlowShotIn",
+        "type": "object"
+      },
+      "FlowSituationOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "risk": {
+            "title": "Risk",
+            "type": "string"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "use_when": {
+            "title": "Use When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "seconds",
+          "use_when",
+          "risk"
+        ],
+        "title": "FlowSituationOut",
+        "type": "object"
+      },
+      "Focus": {
+        "additionalProperties": false,
+        "description": "Where a spotlight keeps the light: 0-1 of the frame width/height.",
+        "properties": {
+          "x": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Focus",
+        "type": "object"
+      },
+      "FormatAnimationsOut": {
+        "properties": {
+          "animations": {
+            "items": {
+              "$ref": "#/components/schemas/AnimationOption"
+            },
+            "title": "Animations",
+            "type": "array"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "name",
+          "animations"
+        ],
+        "title": "FormatAnimationsOut",
+        "type": "object"
+      },
+      "FormatTransitionsOut": {
+        "properties": {
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "max_strong": {
+            "title": "Max Strong",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "transitions": {
+            "items": {
+              "$ref": "#/components/schemas/TransitionOption"
+            },
+            "title": "Transitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "name",
+          "max_strong",
+          "transitions"
+        ],
+        "title": "FormatTransitionsOut",
+        "type": "object"
+      },
+      "FrameIn": {
+        "additionalProperties": false,
+        "properties": {
+          "keyframe": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyframe"
+          },
+          "scene_id": {
+            "format": "uuid",
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id"
+        ],
+        "title": "FrameIn",
+        "type": "object"
+      },
       "GenerateIn": {
         "additionalProperties": false,
         "properties": {
+          "auto_script": {
+            "default": true,
+            "title": "Auto Script",
+            "type": "boolean"
+          },
           "campaign_note": {
             "anyOf": [
               {
@@ -1257,6 +3285,18 @@
                 "type": "null"
               }
             ]
+          },
+          "user_idea": {
+            "anyOf": [
+              {
+                "maxLength": 1500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Idea"
           }
         },
         "title": "GenerateIn",
@@ -1307,6 +3347,110 @@
           "rights_note"
         ],
         "title": "ImportIn",
+        "type": "object"
+      },
+      "InsertSceneOp": {
+        "additionalProperties": false,
+        "description": "Put a scene of the library (Kho) in the video at position `index` (0 = first).",
+        "properties": {
+          "dish_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dish Name"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "op": {
+            "const": "insert_scene",
+            "title": "Op",
+            "type": "string"
+          },
+          "scene_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Scene Id",
+            "type": "string"
+          },
+          "source_in_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source In Ms"
+          },
+          "source_out_ms": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Out Ms"
+          },
+          "transition_out": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cut",
+                  "match_cut",
+                  "dissolve",
+                  "fade_black",
+                  "slide",
+                  "zoom",
+                  "slide_right",
+                  "slide_up",
+                  "slide_down",
+                  "wipe_left",
+                  "wipe_right",
+                  "circle_open",
+                  "circle_close",
+                  "fade_white",
+                  "blur",
+                  "radial",
+                  "pixelize",
+                  "whip",
+                  "zoom_through",
+                  "flash_hit",
+                  "spin",
+                  "cube_flip",
+                  "light_leak",
+                  "lens_warp",
+                  "split_curtain"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Out"
+          }
+        },
+        "required": [
+          "op",
+          "scene_id",
+          "index"
+        ],
+        "title": "InsertSceneOp",
         "type": "object"
       },
       "JobKind": {
@@ -1369,6 +3513,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
           "finished_at": {
             "anyOf": [
               {
@@ -1430,6 +3585,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
+          },
+          "wait_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wait Reason"
           },
           "waiting_until": {
             "anyOf": [
@@ -1505,6 +3671,17 @@
             "title": "Failed",
             "type": "integer"
           },
+          "failed_clips": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Clips"
+          },
           "queued": {
             "default": 0,
             "title": "Queued",
@@ -1522,6 +3699,95 @@
           }
         },
         "title": "JobStatusCountsOut",
+        "type": "object"
+      },
+      "LayoutProblemOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "LayoutProblemOut",
+        "type": "object"
+      },
+      "LayoutQuery": {
+        "additionalProperties": false,
+        "description": "A block of text to lay out: a stored text (`overlay_index`, the other fields then replace\nwhat it has) or a free one (`text` and `style` are both needed).",
+        "properties": {
+          "overlay_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlay Index"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Placement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "pattern": "^(hook_primary|body|cta)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "LayoutQuery",
         "type": "object"
       },
       "Lineage": {
@@ -1709,6 +3975,11 @@
             "title": "End Ms",
             "type": "integer"
           },
+          "has_source_text": {
+            "default": false,
+            "title": "Has Source Text",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1835,6 +4106,41 @@
         "title": "LoginIn",
         "type": "object"
       },
+      "MarkIn": {
+        "additionalProperties": false,
+        "description": "A note at a second of the video. `clip_index` is found from the second when left out.",
+        "properties": {
+          "at_ms": {
+            "minimum": 0.0,
+            "title": "At Ms",
+            "type": "integer"
+          },
+          "clip_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clip Index"
+          },
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_ms",
+          "text"
+        ],
+        "title": "MarkIn",
+        "type": "object"
+      },
       "MenuItemOut": {
         "properties": {
           "aliases": {
@@ -1875,6 +4181,112 @@
           "status"
         ],
         "title": "MenuItemOut",
+        "type": "object"
+      },
+      "MissingShotOut": {
+        "properties": {
+          "best_keyframe_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Keyframe Url"
+          },
+          "best_scene_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Scene Id"
+          },
+          "best_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Score"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "shot_index": {
+            "title": "Shot Index",
+            "type": "integer"
+          },
+          "shot_query": {
+            "title": "Shot Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shot_index",
+          "description",
+          "shot_query",
+          "reason"
+        ],
+        "title": "MissingShotOut",
+        "type": "object"
+      },
+      "MissingShotRefOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "shot_index": {
+            "title": "Shot Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "shot_index",
+          "description"
+        ],
+        "title": "MissingShotRefOut",
+        "type": "object"
+      },
+      "MoveSceneOp": {
+        "additionalProperties": false,
+        "properties": {
+          "from_index": {
+            "minimum": 0.0,
+            "title": "From Index",
+            "type": "integer"
+          },
+          "op": {
+            "const": "move_scene",
+            "title": "Op",
+            "type": "string"
+          },
+          "to_index": {
+            "minimum": 0.0,
+            "title": "To Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "from_index",
+          "to_index"
+        ],
+        "title": "MoveSceneOp",
         "type": "object"
       },
       "MusicAssetStatus": {
@@ -1962,6 +4374,416 @@
           }
         },
         "title": "OkOut",
+        "type": "object"
+      },
+      "OverlayLayoutClip": {
+        "description": "What the editor needs to know about the steam of one clip (R1e).",
+        "properties": {
+          "clip_index": {
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "steam": {
+            "title": "Steam",
+            "type": "boolean"
+          },
+          "steam_needs_lid_time": {
+            "title": "Steam Needs Lid Time",
+            "type": "boolean"
+          },
+          "steam_open_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steam Open Ms"
+          }
+        },
+        "required": [
+          "clip_index",
+          "steam",
+          "steam_open_ms",
+          "steam_needs_lid_time"
+        ],
+        "title": "OverlayLayoutClip",
+        "type": "object"
+      },
+      "OverlayLayoutIn": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutQuery"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "OverlayLayoutIn",
+        "type": "object"
+      },
+      "OverlayLayoutItem": {
+        "properties": {
+          "bounds": {
+            "$ref": "#/components/schemas/Bounds"
+          },
+          "box": {
+            "$ref": "#/components/schemas/Box"
+          },
+          "center": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "fits": {
+            "title": "Fits",
+            "type": "boolean"
+          },
+          "font_size": {
+            "title": "Font Size",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "min_font_size": {
+            "title": "Min Font Size",
+            "type": "integer"
+          },
+          "overlay_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlay Index"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutProblemOut"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "rotation": {
+            "title": "Rotation",
+            "type": "number"
+          },
+          "source_text": {
+            "items": {
+              "$ref": "#/components/schemas/Box"
+            },
+            "title": "Source Text",
+            "type": "array"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutProblemOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "overlay_index",
+          "style",
+          "fits",
+          "font_size",
+          "min_font_size",
+          "lines",
+          "box",
+          "bounds",
+          "center",
+          "rotation",
+          "problems"
+        ],
+        "title": "OverlayLayoutItem",
+        "type": "object"
+      },
+      "OverlayLayoutOut": {
+        "properties": {
+          "clips": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayLayoutClip"
+            },
+            "title": "Clips",
+            "type": "array"
+          },
+          "frame": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Frame",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayLayoutItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "safe_zone": {
+            "$ref": "#/components/schemas/Bounds"
+          }
+        },
+        "required": [
+          "frame",
+          "safe_zone",
+          "items"
+        ],
+        "title": "OverlayLayoutOut",
+        "type": "object"
+      },
+      "OverlayPatchOut": {
+        "description": "The script as saved, and what the change cost.",
+        "properties": {
+          "event_ids": {
+            "items": {
+              "$ref": "#/components/schemas/EventRef"
+            },
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "invalidated_renders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalidated Renders",
+            "type": "array"
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/TimelineDetail"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "timeline",
+          "invalidated_renders",
+          "events",
+          "event_ids"
+        ],
+        "title": "OverlayPatchOut",
+        "type": "object"
+      },
+      "OverlaysPatchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "annotations": {
+            "items": {
+              "$ref": "#/components/schemas/ClipAnnotationsPatch"
+            },
+            "maxItems": 40,
+            "title": "Annotations",
+            "type": "array"
+          },
+          "checklist_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Placement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clips": {
+            "items": {
+              "$ref": "#/components/schemas/ClipPlacementsPatch"
+            },
+            "maxItems": 40,
+            "title": "Clips",
+            "type": "array"
+          },
+          "font_pack": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vi_an",
+                  "p1",
+                  "p2",
+                  "p3",
+                  "p4",
+                  "p5",
+                  "p6",
+                  "p7",
+                  "p8",
+                  "p9"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Pack"
+          },
+          "reason_codes": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Text"
+          },
+          "texts": {
+            "items": {
+              "$ref": "#/components/schemas/TextPatch"
+            },
+            "maxItems": 40,
+            "title": "Texts",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "updated_at"
+        ],
+        "title": "OverlaysPatchIn",
+        "type": "object"
+      },
+      "Placement": {
+        "additionalProperties": false,
+        "description": "Where something is drawn: its centre (0-1 of the frame width and height), its scale and its\nturn in degrees. Set by staff in the editor or by code, never asked of the LLM.",
+        "properties": {
+          "rotation": {
+            "default": 0.0,
+            "maximum": 30.0,
+            "minimum": -30.0,
+            "title": "Rotation",
+            "type": "number"
+          },
+          "scale": {
+            "default": 1.0,
+            "maximum": 2.0,
+            "minimum": 0.5,
+            "title": "Scale",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Placement",
+        "type": "object"
+      },
+      "Point": {
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
+      "RemoveSceneOp": {
+        "additionalProperties": false,
+        "properties": {
+          "clip_index": {
+            "minimum": 0.0,
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "op": {
+            "const": "remove_scene",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "clip_index"
+        ],
+        "title": "RemoveSceneOp",
+        "type": "object"
+      },
+      "RemoveTextOp": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "const": "remove_text",
+            "title": "Op",
+            "type": "string"
+          },
+          "text_index": {
+            "minimum": 0.0,
+            "title": "Text Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "text_index"
+        ],
+        "title": "RemoveTextOp",
         "type": "object"
       },
       "RenderIn": {
@@ -2170,6 +4992,28 @@
           "saved"
         ],
         "title": "RestaurantInfoView",
+        "type": "object"
+      },
+      "RevertEventOp": {
+        "additionalProperties": false,
+        "description": "Undo a change of this script: put back what the feedback event `event_id` replaced\n(supported for transition and effect changes; the route turns it into a `RestoreOp`).",
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "op": {
+            "const": "revert_event",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "event_id"
+        ],
+        "title": "RevertEventOp",
         "type": "object"
       },
       "ReviewDecision": {
@@ -2564,6 +5408,184 @@
         "title": "ReviewRecord",
         "type": "object"
       },
+      "ReviseBatchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/MarkIn"
+            },
+            "maxItems": 50,
+            "title": "Marks",
+            "type": "array"
+          },
+          "scene_reviews": {
+            "items": {
+              "$ref": "#/components/schemas/SceneReviewIn"
+            },
+            "maxItems": 30,
+            "title": "Scene Reviews",
+            "type": "array"
+          },
+          "text_edits": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditIn"
+            },
+            "maxItems": 20,
+            "title": "Text Edits",
+            "type": "array"
+          },
+          "whole_note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whole Note"
+          }
+        },
+        "title": "ReviseBatchIn",
+        "type": "object"
+      },
+      "ReviseBatchOut": {
+        "description": "The send was taken: one rewrite is queued and every item is on record.",
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "batch_id",
+          "events"
+        ],
+        "title": "ReviseBatchOut",
+        "type": "object"
+      },
+      "ReviseIdeaIn": {
+        "additionalProperties": false,
+        "description": "Staff's note for the AI to rewrite an idea that has no storyboard yet.",
+        "properties": {
+          "note": {
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "ReviseIdeaIn",
+        "type": "object"
+      },
+      "SceneChange": {
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "moved",
+              "trimmed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "keyframe_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyframe Url"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "new_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Index"
+          },
+          "new_span": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "old_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Index"
+          },
+          "old_span": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change",
+          "scene_id",
+          "message"
+        ],
+        "title": "SceneChange",
+        "type": "object"
+      },
       "SceneHitOut": {
         "properties": {
           "end_ms": {
@@ -2621,6 +5643,14 @@
               }
             ],
             "title": "Transcript"
+          },
+          "verified_dishes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Verified Dishes",
+            "type": "array"
           }
         },
         "required": [
@@ -2697,6 +5727,61 @@
         "title": "SceneOut",
         "type": "object"
       },
+      "SceneReviewIn": {
+        "additionalProperties": false,
+        "description": "The person's verdict on one scene of the video (`clip_index`: its place in the video).\n\n`verdict` may be left out (null) for a scene the person has not judged but wrote a note on:\nthat is a note for the AI about the scene, not \"Hợp\" (no pin) and not \"Đổi\"/\"Bỏ\".",
+        "properties": {
+          "clip_index": {
+            "minimum": 0.0,
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hop",
+                  "doi",
+                  "bo",
+                  "approve",
+                  "revise",
+                  "reject"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "clip_index"
+        ],
+        "title": "SceneReviewIn",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "authenticated": {
@@ -2753,6 +5838,206 @@
           "authenticated"
         ],
         "title": "SessionOut",
+        "type": "object"
+      },
+      "SetEffectsOp": {
+        "additionalProperties": false,
+        "description": "Effects of one clip; a field left out stays as it is.",
+        "properties": {
+          "clip_index": {
+            "minimum": 0.0,
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Focus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "glass_tag": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Glass Tag"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "warm",
+                  "vivid",
+                  "bw_reveal",
+                  "fade_in_color",
+                  "warm_bloom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Look"
+          },
+          "motion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "zoom_in",
+                  "zoom_out",
+                  "push_in",
+                  "spotlight",
+                  "pan_left",
+                  "pan_right",
+                  "pan_up",
+                  "pan_down",
+                  "swing",
+                  "shake",
+                  "freeze_push",
+                  "speed_ramp",
+                  "boomerang",
+                  "rack_focus",
+                  "letterbox",
+                  "shutter"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motion"
+          },
+          "op": {
+            "const": "set_effects",
+            "title": "Op",
+            "type": "string"
+          },
+          "steam": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steam"
+          },
+          "sticker": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "yum",
+                  "drool",
+                  "fire",
+                  "heart",
+                  "sparkle",
+                  "wow",
+                  "ok",
+                  "star_eyes"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sticker"
+          }
+        },
+        "required": [
+          "op",
+          "clip_index"
+        ],
+        "title": "SetEffectsOp",
+        "type": "object"
+      },
+      "SetEndCardOp": {
+        "additionalProperties": false,
+        "description": "Turn the end card (restaurant name, address, booking line; 2.5 s after the script) of this\nvideo on or off. The route refuses to turn it on while no restaurant details are saved.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "op": {
+            "const": "set_end_card",
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "enabled"
+        ],
+        "title": "SetEndCardOp",
+        "type": "object"
+      },
+      "SetTransitionOp": {
+        "additionalProperties": false,
+        "description": "The transition after clip `clip_index` (into the next clip).",
+        "properties": {
+          "clip_index": {
+            "minimum": 0.0,
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "op": {
+            "const": "set_transition",
+            "title": "Op",
+            "type": "string"
+          },
+          "transition": {
+            "enum": [
+              "cut",
+              "match_cut",
+              "dissolve",
+              "fade_black",
+              "slide",
+              "zoom",
+              "slide_right",
+              "slide_up",
+              "slide_down",
+              "wipe_left",
+              "wipe_right",
+              "circle_open",
+              "circle_close",
+              "fade_white",
+              "blur",
+              "radial",
+              "pixelize",
+              "whip",
+              "zoom_through",
+              "flash_hit",
+              "spin",
+              "cube_flip",
+              "light_leak",
+              "lens_warp",
+              "split_curtain"
+            ],
+            "title": "Transition",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "clip_index",
+          "transition"
+        ],
+        "title": "SetTransitionOp",
         "type": "object"
       },
       "SettingError": {
@@ -2822,6 +6107,125 @@
           "secrets_configured"
         ],
         "title": "SettingsOut",
+        "type": "object"
+      },
+      "ShotReviewIn": {
+        "additionalProperties": false,
+        "description": "\"Hợp\" (keep) or \"Đổi\" (change) for one shot, with the reason chips and a typed note.",
+        "properties": {
+          "index": {
+            "exclusiveMaximum": 12.0,
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason_codes": {
+            "default": [],
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "verdict": {
+            "enum": [
+              "hop",
+              "doi"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "verdict"
+        ],
+        "title": "ShotReviewIn",
+        "type": "object"
+      },
+      "ShotReviewOut": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason_codes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "verdict": {
+            "enum": [
+              "hop",
+              "doi"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "verdict"
+        ],
+        "title": "ShotReviewOut",
+        "type": "object"
+      },
+      "ShotSuggestionOut": {
+        "description": "A 3D effect or a new Flow scene the AI suggests; it is never used until staff take it.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "used": {
+            "default": false,
+            "title": "Used",
+            "type": "boolean"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value",
+          "reason"
+        ],
+        "title": "ShotSuggestionOut",
         "type": "object"
       },
       "SnapshotOut": {
@@ -2946,6 +6350,28 @@
             ],
             "title": "Media Url"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "origin_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Label"
+          },
           "platform": {
             "title": "Platform",
             "type": "string"
@@ -3010,6 +6436,20 @@
               }
             ],
             "title": "Url"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           }
         },
         "required": [
@@ -3082,6 +6522,28 @@
             ],
             "title": "Media Url"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "origin_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Label"
+          },
           "platform": {
             "title": "Platform",
             "type": "string"
@@ -3139,6 +6601,20 @@
               }
             ],
             "title": "Url"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           }
         },
         "required": [
@@ -3228,6 +6704,24 @@
         "title": "SourceScopeIn",
         "type": "object"
       },
+      "SourceSpan": {
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "SourceSpan",
+        "type": "object"
+      },
       "SourceStatus": {
         "description": "Source lifecycle: the ingest/analyze part of the Spec §14 pipeline.",
         "enum": [
@@ -3242,6 +6736,791 @@
         ],
         "title": "SourceStatus",
         "type": "string"
+      },
+      "StoryboardCoverageOut": {
+        "description": "What the library covers of the storyboard (`Concept.data[\"coverage\"]`), as stored, plus\nwhat staff can do about missing shots (`offers`, only while some are missing).",
+        "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverageChoiceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "covered": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CoveredShotOut"
+            },
+            "title": "Covered",
+            "type": "array"
+          },
+          "missing": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MissingShotOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "offers": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CoverageOfferOut"
+            },
+            "title": "Offers",
+            "type": "array"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "unverified_dishes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unverified Dishes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "StoryboardCoverageOut",
+        "type": "object"
+      },
+      "StoryboardOut": {
+        "properties": {
+          "approve_blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approve Blocked"
+          },
+          "approved": {
+            "default": false,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "concept_id": {
+            "format": "uuid",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "concept_summary": {
+            "title": "Concept Summary",
+            "type": "string"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoryboardCoverageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "pillar": {
+            "$ref": "#/components/schemas/ContentPillar"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoryboardReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shots": {
+            "items": {
+              "$ref": "#/components/schemas/StoryboardShotOut"
+            },
+            "title": "Shots",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConceptStatus"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "visual_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "concept_id",
+          "status",
+          "pillar",
+          "concept_summary",
+          "summary",
+          "shots",
+          "duration_ms"
+        ],
+        "title": "StoryboardOut",
+        "type": "object"
+      },
+      "StoryboardReviewIn": {
+        "additionalProperties": false,
+        "description": "The whole review: it replaces the one stored. A shot left out has no mark.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "shots": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ShotReviewIn"
+            },
+            "maxItems": 12,
+            "title": "Shots",
+            "type": "array"
+          }
+        },
+        "title": "StoryboardReviewIn",
+        "type": "object"
+      },
+      "StoryboardReviewOut": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "shots": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ShotReviewOut"
+            },
+            "title": "Shots",
+            "type": "array"
+          }
+        },
+        "title": "StoryboardReviewOut",
+        "type": "object"
+      },
+      "StoryboardShotOut": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effect"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "keyframe_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyframe N"
+          },
+          "keyframe_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyframe Url"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Look"
+          },
+          "on_screen_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Screen Text"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "scene_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Id"
+          },
+          "source": {
+            "enum": [
+              "library",
+              "pending"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "suggestions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ShotSuggestionOut"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "transition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "role",
+          "source",
+          "content",
+          "duration_ms"
+        ],
+        "title": "StoryboardShotOut",
+        "type": "object"
+      },
+      "Suggestion3dOut": {
+        "properties": {
+          "clip_index": {
+            "title": "Clip Index",
+            "type": "integer"
+          },
+          "cost_label": {
+            "default": "Miễn phí, chạy tại máy",
+            "title": "Cost Label",
+            "type": "string"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "transition_3d",
+              "overlay_3d"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scene_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Id"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "hop",
+              "bo"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "clip_index",
+          "kind",
+          "effect",
+          "label",
+          "reason",
+          "status"
+        ],
+        "title": "Suggestion3dOut",
+        "type": "object"
+      },
+      "SuggestionUseIn": {
+        "additionalProperties": false,
+        "description": "Staff's decision on one 3D / Flow suggestion: `true` = \"Dùng\", `false` = \"Bỏ qua\" (or\n\"Hoàn tác\"). Using a Flow suggestion only marks the intent.",
+        "properties": {
+          "used": {
+            "title": "Used",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "used"
+        ],
+        "title": "SuggestionUseIn",
+        "type": "object"
+      },
+      "Suggestions3dOut": {
+        "properties": {
+          "asked": {
+            "title": "Asked",
+            "type": "boolean"
+          },
+          "copy_timeline_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Timeline Id"
+          },
+          "cost_label": {
+            "default": "Miễn phí, chạy tại máy",
+            "title": "Cost Label",
+            "type": "string"
+          },
+          "invalidated_renders": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalidated Renders",
+            "type": "array"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "copy",
+                  "in_place"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "script_approved": {
+            "default": false,
+            "title": "Script Approved",
+            "type": "boolean"
+          },
+          "storyboard_approved": {
+            "default": false,
+            "title": "Storyboard Approved",
+            "type": "boolean"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/Suggestion3dOut"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "timeline_id": {
+            "format": "uuid",
+            "title": "Timeline Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeline_id",
+          "asked",
+          "suggestions"
+        ],
+        "title": "Suggestions3dOut",
+        "type": "object"
+      },
+      "TextChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "edited",
+              "retimed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change",
+          "style",
+          "message"
+        ],
+        "title": "TextChange",
+        "type": "object"
+      },
+      "TextEditIn": {
+        "additionalProperties": false,
+        "description": "The wording the person typed for a text of the video (`index`: its place in the texts).",
+        "properties": {
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "text": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "text"
+        ],
+        "title": "TextEditIn",
+        "type": "object"
+      },
+      "TextPatch": {
+        "additionalProperties": false,
+        "description": "One text of the video (by its index in the text track). A field that is left out stays;\n`placement`, `look` and `accent` set to null go back to the style's own. `animation` (how the\ntext appears) is one of the format's own (`fmt.allowed_animations`); null or left out keeps it.\n`highlight_text` is the phrase \"highlight\" (or \"marker\") colours.",
+        "properties": {
+          "accent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vi_an_brown",
+                  "earth_brown",
+                  "earth_orange",
+                  "beige"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent"
+          },
+          "animation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "pop",
+                  "fade",
+                  "typewriter",
+                  "highlight",
+                  "wave",
+                  "bounce",
+                  "slide_in",
+                  "shake_text",
+                  "color_shift",
+                  "karaoke",
+                  "slam",
+                  "marker",
+                  "punch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Animation"
+          },
+          "highlight_text": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlight Text"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "5",
+                  "6",
+                  "7",
+                  "8",
+                  "9",
+                  "10",
+                  "11",
+                  "12",
+                  "13",
+                  "14",
+                  "15",
+                  "16b",
+                  "16c",
+                  "17",
+                  "18",
+                  "19",
+                  "20",
+                  "21",
+                  "22",
+                  "23",
+                  "24",
+                  "25",
+                  "26",
+                  "27",
+                  "28",
+                  "29",
+                  "30",
+                  "31"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Look"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Placement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "title": "TextPatch",
+        "type": "object"
+      },
+      "TextState": {
+        "properties": {
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "TextState",
+        "type": "object"
       },
       "TimelineDeleted": {
         "properties": {
@@ -3403,6 +7682,18 @@
             ],
             "title": "Title"
           },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
           "validation_report": {
             "anyOf": [
               {
@@ -3431,6 +7722,297 @@
           "lineage"
         ],
         "title": "TimelineDetail",
+        "type": "object"
+      },
+      "TimelineDiffOut": {
+        "description": "What a rewrite or a redo changed against the version it came from.",
+        "properties": {
+          "changed": {
+            "default": false,
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "effects": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EffectChange"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
+          "fields": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "previous_missing": {
+            "default": false,
+            "title": "Previous Missing",
+            "type": "boolean"
+          },
+          "previous_preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Preview Url"
+          },
+          "previous_render_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Render Id"
+          },
+          "previous_review_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Review Url"
+          },
+          "previous_timeline_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Timeline Id"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "revision",
+                  "redo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation"
+          },
+          "scenes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SceneChange"
+            },
+            "title": "Scenes",
+            "type": "array"
+          },
+          "texts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TextChange"
+            },
+            "title": "Texts",
+            "type": "array"
+          },
+          "timeline_id": {
+            "format": "uuid",
+            "title": "Timeline Id",
+            "type": "string"
+          },
+          "total_changes": {
+            "default": 0,
+            "title": "Total Changes",
+            "type": "integer"
+          },
+          "transitions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TransitionChange"
+            },
+            "title": "Transitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "timeline_id"
+        ],
+        "title": "TimelineDiffOut",
+        "type": "object"
+      },
+      "TimelineEditIn": {
+        "additionalProperties": false,
+        "description": "Operations are applied in order, each one on the result of the one before (indexes count\nthe video as it is at that point). All of them are saved, or none.",
+        "properties": {
+          "ops": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add_text": "#/components/schemas/AddTextOp",
+                  "insert_scene": "#/components/schemas/InsertSceneOp",
+                  "move_scene": "#/components/schemas/MoveSceneOp",
+                  "remove_scene": "#/components/schemas/RemoveSceneOp",
+                  "remove_text": "#/components/schemas/RemoveTextOp",
+                  "revert_event": "#/components/schemas/RevertEventOp",
+                  "set_effects": "#/components/schemas/SetEffectsOp",
+                  "set_end_card": "#/components/schemas/SetEndCardOp",
+                  "set_transition": "#/components/schemas/SetTransitionOp"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SetTransitionOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEffectsOp"
+                },
+                {
+                  "$ref": "#/components/schemas/InsertSceneOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveSceneOp"
+                },
+                {
+                  "$ref": "#/components/schemas/MoveSceneOp"
+                },
+                {
+                  "$ref": "#/components/schemas/AddTextOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveTextOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetEndCardOp"
+                },
+                {
+                  "$ref": "#/components/schemas/RevertEventOp"
+                }
+              ]
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Ops",
+            "type": "array"
+          },
+          "reason_codes": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Text"
+          }
+        },
+        "required": [
+          "ops"
+        ],
+        "title": "TimelineEditIn",
+        "type": "object"
+      },
+      "TimelineEditOut": {
+        "description": "The script as the server now holds it (normalised), and what the server changed.",
+        "properties": {
+          "claim_changes": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimChangeOut"
+            },
+            "title": "Claim Changes",
+            "type": "array"
+          },
+          "event_ids": {
+            "items": {
+              "$ref": "#/components/schemas/EventRef"
+            },
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/EditFix"
+            },
+            "title": "Fixes",
+            "type": "array"
+          },
+          "invalidated_renders": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalidated Renders",
+            "type": "array"
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/TimelineDetail"
+          }
+        },
+        "required": [
+          "timeline",
+          "fixes",
+          "claim_changes",
+          "invalidated_renders",
+          "events",
+          "event_ids"
+        ],
+        "title": "TimelineEditOut",
+        "type": "object"
+      },
+      "TimelineFlowJobIn": {
+        "additionalProperties": false,
+        "description": "What staff choose for a place in a video: where the clip goes and what it shows. The two\nframes are the scenes beside the place, and the scene names no dish, so neither is given.",
+        "properties": {
+          "confirm_cost": {
+            "default": false,
+            "title": "Confirm Cost",
+            "type": "boolean"
+          },
+          "insert_at": {
+            "minimum": 0.0,
+            "title": "Insert At",
+            "type": "integer"
+          },
+          "situation": {
+            "title": "Situation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "insert_at",
+          "situation"
+        ],
+        "title": "TimelineFlowJobIn",
         "type": "object"
       },
       "TimelinePage": {
@@ -3612,6 +8194,104 @@
         "title": "TimelineValidationStatus",
         "type": "string"
       },
+      "TransitionChange": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "string"
+          },
+          "after_label": {
+            "title": "After Label",
+            "type": "string"
+          },
+          "before": {
+            "title": "Before",
+            "type": "string"
+          },
+          "before_label": {
+            "title": "Before Label",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "new_index": {
+            "title": "New Index",
+            "type": "integer"
+          },
+          "old_index": {
+            "title": "Old Index",
+            "type": "integer"
+          },
+          "scene_id": {
+            "title": "Scene Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scene_id",
+          "old_index",
+          "new_index",
+          "before",
+          "after",
+          "before_label",
+          "after_label",
+          "message"
+        ],
+        "title": "TransitionChange",
+        "type": "object"
+      },
+      "TransitionOption": {
+        "properties": {
+          "id": {
+            "enum": [
+              "cut",
+              "match_cut",
+              "dissolve",
+              "fade_black",
+              "slide",
+              "zoom",
+              "slide_right",
+              "slide_up",
+              "slide_down",
+              "wipe_left",
+              "wipe_right",
+              "circle_open",
+              "circle_close",
+              "fade_white",
+              "blur",
+              "radial",
+              "pixelize",
+              "whip",
+              "zoom_through",
+              "flash_hit",
+              "spin",
+              "cube_flip",
+              "light_leak",
+              "lens_warp",
+              "split_curtain"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "strong": {
+            "title": "Strong",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "strong"
+        ],
+        "title": "TransitionOption",
+        "type": "object"
+      },
       "UploadOut": {
         "properties": {
           "size": {
@@ -3695,6 +8375,45 @@
           "normalized"
         ],
         "title": "ValidationOut",
+        "type": "object"
+      },
+      "VisualPlanOut": {
+        "properties": {
+          "accent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent"
+          },
+          "font_pack": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Pack"
+          },
+          "text_look": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Look"
+          }
+        },
+        "title": "VisualPlanOut",
         "type": "object"
       },
       "VoiceIn": {
@@ -3833,6 +8552,176 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/animated/scenes": {
+      "post": {
+        "description": "Draw one animated scene and import it as a NEW source clip labelled \"Cảnh hoạt hoạ do máy\ndựng\" (never evidence of a dish; a job, so the request returns at once). The words are the\nmenu's and the restaurant's own: a template whose source is missing is refused (409\n`animated_unavailable`, saying what is missing). With `concept_id` the idea's library check\nruns again once the clip is indexed.",
+        "operationId": "sources_make_animated_scene",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnimatedSceneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Animated Scene",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/animated/templates": {
+      "get": {
+        "description": "The six animated scenes and which of them the studio can make right now (from the verified\nmenu, the restaurant's saved details and the confirmed pictures of the library).",
+        "operationId": "sources_animated_templates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnimatedOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Animated Templates",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/animated/templates/{template}/exclusions": {
+      "post": {
+        "description": "\"Bỏ cảnh này\": take a scene out of a template made of library scenes (the picture\ncarousel); it is never drawn again until restored. One feedback event, one audit row.",
+        "operationId": "sources_exclude_animated_scene",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "title": "Template",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnimatedExclusionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnimatedExclusionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exclude Animated Scene",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/animated/templates/{template}/exclusions/{scene_id}": {
+      "delete": {
+        "description": "Undo \"Bỏ cảnh này\": the scene may be drawn again.",
+        "operationId": "sources_restore_animated_scene",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "title": "Template",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "scene_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Scene Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnimatedExclusionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Animated Scene",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "operationId": "auth_login",
@@ -4044,9 +8933,487 @@
         ]
       }
     },
+    "/api/concepts/{concept_id}/approve": {
+      "post": {
+        "description": "\"OK, chuyển sang biên tập\": staff approve the storyboard and the script (timeline) is\nplanned from it. One script job per idea: a second click gets the same job back.",
+        "operationId": "storyboard_approve_storyboard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Storyboard",
+        "tags": [
+          "storyboard"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/coverage": {
+      "get": {
+        "description": "What the library covers of an idea's shots (also for an idea that has no storyboard yet).",
+        "operationId": "coverage_get_coverage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Coverage",
+        "tags": [
+          "coverage"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/coverage-resolution": {
+      "post": {
+        "description": "Staff choose how the missing shots get filled: upload (the shots to shoot or load come\nback), animated, flow (a waiting flag; Flow only after `confirm_cost`, and then a package for\neach shot of `flow_jobs`, see `api/routes/flow.py`) or edit_idea. The choice is kept in the\ncoverage and written as a `coverage_choice` feedback event.",
+        "operationId": "coverage_resolve_coverage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverageResolutionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResolutionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Coverage",
+        "tags": [
+          "coverage"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/flow-jobs": {
+      "get": {
+        "operationId": "flow_list_flow_jobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowJobsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Flow Jobs",
+        "tags": [
+          "flow"
+        ]
+      },
+      "post": {
+        "description": "Prepare the Flow package for one missing shot of an idea: its prompt, its two real frames,\nthe cost. Only after staff agreed to the cost (`confirm_cost`); otherwise nothing is made.",
+        "operationId": "flow_create_flow_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowJobIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Flow Job",
+        "tags": [
+          "flow"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/flow-jobs/{job_id}/cancel": {
+      "post": {
+        "description": "\"Bỏ qua\": staff will not run this package. The folder stays (nothing is deleted).",
+        "operationId": "flow_cancel_flow_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Flow Job",
+        "tags": [
+          "flow"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/flow-jobs/{job_id}/import": {
+      "post": {
+        "description": "The clip the owner saved from Flow for a waiting package, as the raw request body\n(`Content-Type: video/mp4`...). The worker imports it as a NEW source clip: sound cut, marked\n\"Cảnh do AI tạo\" (never evidence of a dish), the package becomes `imported`, and the idea's\nlibrary check runs again once the clip is indexed.",
+        "operationId": "flow_import_flow_clip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "video/mp4": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "video/quicktime": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "video/webm": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "video/x-m4v": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "video/x-matroska": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Flow Clip",
+        "tags": [
+          "flow"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/recheck": {
+      "post": {
+        "description": "Look for the idea's shots in the library again (after clips were added): no AI, the same\ncheck as when the idea was made, inside the clips the idea was planned in. A choice made for\nthe missing shots stays while some are still missing.",
+        "operationId": "coverage_recheck_coverage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recheck Coverage",
+        "tags": [
+          "coverage"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/revise-idea": {
+      "post": {
+        "description": "\"Sửa ý tưởng\" before there is a storyboard (the library lacked scenes, or none was asked\nfor yet): the AI rewrites THIS idea from staff's note (same idea, no new one; an idea the owner\ntyped is completed again and its shots are looked for in the library again). The route only\nchecks, writes the note as a feedback event (`sent`, closed by the job) and queues the job;\nthe idea changes when the AI has answered.",
+        "operationId": "storyboard_revise_idea",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseIdeaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revise Idea",
+        "tags": [
+          "storyboard"
+        ]
+      }
+    },
     "/api/concepts/{concept_id}/script": {
       "post": {
-        "description": "Queue the script of an idea that was proposed but never scripted (one Claude call).",
+        "description": "Queue the script of an idea that was proposed but never scripted (one Claude call).\nAn idea left SCRIPTING with no job queued or running (its job died before it could put the\nidea back) is put back first, so it can be scripted again.",
         "operationId": "planning_script_concept",
         "parameters": [
           {
@@ -4085,6 +9452,264 @@
         "summary": "Script Concept",
         "tags": [
           "planning"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/storyboard": {
+      "get": {
+        "description": "The storyboard of an idea with the picture of every shot and what the library covers.",
+        "operationId": "storyboard_get_storyboard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Storyboard",
+        "tags": [
+          "storyboard"
+        ]
+      },
+      "post": {
+        "description": "Plan the storyboard of an idea that was proposed without one (one AI call, no timeline).",
+        "operationId": "storyboard_create_storyboard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Storyboard",
+        "tags": [
+          "storyboard"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/storyboard-review": {
+      "put": {
+        "description": "Save staff's marks (Hợp / Đổi, reason chips, a note per shot and a general note). Each\nchanged mark is also a `shot_verdict` feedback event (the note a `storyboard_note`), written\nin the same transaction.",
+        "operationId": "storyboard_put_storyboard_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoryboardReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Storyboard Review",
+        "tags": [
+          "storyboard"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/storyboard/revise": {
+      "post": {
+        "description": "\"Gửi AI chỉnh ý tưởng\": the AI redoes the storyboard (no timeline) from staff's marks. The\nunsent marks become one batch of feedback events.",
+        "operationId": "storyboard_revise_storyboard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revise Storyboard",
+        "tags": [
+          "storyboard"
+        ]
+      }
+    },
+    "/api/concepts/{concept_id}/storyboard/suggestions/{shot_index}/{suggestion_index}": {
+      "put": {
+        "description": "Keep staff's \"Dùng\" / \"Bỏ qua\" on a 3D or Flow suggestion of a shot (`used` in the stored\nboard) and write it as an `ai_suggestion` feedback event (`hop` = used, `bo` = skipped, with\nthe state before and after). The same decision again writes no second event. Using a Flow\nsuggestion is only a mark of intent: no Flow package is made here (that is a separate route\nthat asks for the cost to be confirmed).",
+        "operationId": "storyboard_put_suggestion_use",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shot_index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Shot Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "suggestion_index",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Suggestion Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionUseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Suggestion Use",
+        "tags": [
+          "storyboard"
         ]
       }
     },
@@ -4556,6 +10181,138 @@
         ]
       }
     },
+    "/api/feedback-events": {
+      "get": {
+        "description": "Read-only: the structured feedback of the project, oldest first (the newest `limit` that\nmatch). Filter by script (`timeline_id`), kind (repeatable) and `since`.",
+        "operationId": "feedback_get_feedback_events",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "timeline_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timeline Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "scene_verdict",
+                      "scene_note",
+                      "shot_verdict",
+                      "text_edit",
+                      "overlay_move",
+                      "overlay_style",
+                      "transition_change",
+                      "effect_change",
+                      "scene_insert",
+                      "scene_remove",
+                      "scene_exclude",
+                      "scene_reorder",
+                      "timed_note",
+                      "whole_note",
+                      "storyboard_note",
+                      "storyboard_review",
+                      "coverage_choice",
+                      "ai_suggestion",
+                      "report_wrong",
+                      "render_review",
+                      "claim_edit",
+                      "undo",
+                      "dish_label",
+                      "concept_review",
+                      "animated_scene",
+                      "timeline_delete",
+                      "lesson_retire"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackEventOut"
+                  },
+                  "title": "Response Feedback Get Feedback Events",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Feedback Events",
+        "tags": [
+          "feedback"
+        ]
+      }
+    },
     "/api/feedback/{feedback_id}/retire": {
       "post": {
         "description": "\"Bỏ bài học này\": the lesson stays for history but has no effect any more. Retiring an\nalready retired lesson changes nothing and writes no second audit row.",
@@ -4597,6 +10354,114 @@
         "summary": "Retire Feedback",
         "tags": [
           "feedback"
+        ]
+      }
+    },
+    "/api/flow/options": {
+      "get": {
+        "description": "The situations a Flow prompt can follow, the cost and the steps the owner does by hand.",
+        "operationId": "flow_flow_options",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Flow Options",
+        "tags": [
+          "flow"
+        ]
+      }
+    },
+    "/api/formats/{format_id}/animations": {
+      "get": {
+        "description": "How a text may appear in a video format, named: \"none\" first, then the catalogue order.",
+        "operationId": "timeline-edit_format_animations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "format_id",
+            "required": true,
+            "schema": {
+              "title": "Format Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatAnimationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Format Animations",
+        "tags": [
+          "timeline-edit"
+        ]
+      }
+    },
+    "/api/formats/{format_id}/transitions": {
+      "get": {
+        "description": "The transitions a video format uses, named, in the order of the catalogue.",
+        "operationId": "timeline-edit_format_transitions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "format_id",
+            "required": true,
+            "schema": {
+              "title": "Format Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatTransitionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Format Transitions",
+        "tags": [
+          "timeline-edit"
         ]
       }
     },
@@ -4712,7 +10577,7 @@
     },
     "/api/jobs/counts": {
       "get": {
-        "description": "Jobs per kind and status in one grouped query. Every requested kind (all kinds when none is\ngiven) is present, with 0 for statuses that have no rows. Declared before `/jobs/{job_id}`.",
+        "description": "Jobs per kind and status in one grouped query. Every requested kind (all kinds when none is\ngiven) is present, with 0 for statuses that have no rows. Declared before `/jobs/{job_id}`.\n\n`failed_clips` (source_import only, one extra count) is the number of clips whose\n`import_status` is failed now. A retry that succeeded has moved its clip off \"failed\", so it is\nno longer counted, while `failed` (jobs) keeps every failed attempt.",
         "operationId": "jobs_job_counts",
         "parameters": [
           {
@@ -6053,6 +11918,61 @@
         ]
       }
     },
+    "/api/settings/ai/health": {
+      "get": {
+        "description": "Is the AI tool there, which version, logged in? `provider` defaults to the one in force.\nRuns the adapter's `healthcheck()` (version / login only), in the request's worker thread.",
+        "operationId": "settings_get_ai_health",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "claude",
+                    "codex",
+                    "agy"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiHealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Ai Health",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/settings/validate": {
       "post": {
         "operationId": "settings_validate_settings",
@@ -6549,6 +12469,208 @@
         ]
       }
     },
+    "/api/timelines/{timeline_id}/ai-suggestions": {
+      "get": {
+        "description": "What was proposed for this video so far (nothing is asked here).",
+        "operationId": "ai-suggestions_get_3d_suggestions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions3dOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get 3D Suggestions",
+        "tags": [
+          "ai-suggestions"
+        ]
+      },
+      "post": {
+        "description": "Ask the AI where 3D would suit this approved video (one call; at most three proposals).\nAsked once: a second call returns the stored ones, unless `refresh` asks again and none was\ndecided yet. 409: not approved, 3D switched off, or `refresh` over decided proposals.",
+        "operationId": "ai-suggestions_ask_3d_suggestions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions3dOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ask 3D Suggestions",
+        "tags": [
+          "ai-suggestions"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/ai-suggestions/{index}/accept": {
+      "post": {
+        "description": "Dùng: write the effect on a copy of the approved video (a new draft to render and approve\nagain) and keep the decision as one `ai_suggestion` event.",
+        "operationId": "ai-suggestions_accept_3d_suggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions3dOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept 3D Suggestion",
+        "tags": [
+          "ai-suggestions"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/ai-suggestions/{index}/reject": {
+      "post": {
+        "description": "Bỏ qua: only the decision is kept (one `ai_suggestion` event); the video is not changed.",
+        "operationId": "ai-suggestions_reject_3d_suggestion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions3dOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject 3D Suggestion",
+        "tags": [
+          "ai-suggestions"
+        ]
+      }
+    },
     "/api/timelines/{timeline_id}/archive": {
       "post": {
         "description": "Cất vào kho: take an unrendered script out of the lists (it stays in the library and can\nbe restored). A script that has a render is refused; one already archived changes nothing.",
@@ -6886,6 +13008,104 @@
         ]
       }
     },
+    "/api/timelines/{timeline_id}/diff": {
+      "get": {
+        "description": "What the AI changed in this script compared with the one it rewrote or made again.",
+        "operationId": "timeline-edit_timeline_diff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Timeline Diff",
+        "tags": [
+          "timeline-edit"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/edit": {
+      "patch": {
+        "description": "Apply `body.ops` in order; save the normalised script, or nothing.",
+        "operationId": "timeline-edit_edit_timeline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimelineEditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineEditOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Timeline",
+        "tags": [
+          "timeline-edit"
+        ]
+      }
+    },
     "/api/timelines/{timeline_id}/featured": {
       "put": {
         "description": "Pin (or unpin) a script so the list shows it first. Only a marker in the report.",
@@ -6994,6 +13214,102 @@
         ]
       }
     },
+    "/api/timelines/{timeline_id}/flow-jobs": {
+      "get": {
+        "description": "The Flow packages made for places in this script.",
+        "operationId": "flow_list_timeline_flow_jobs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowJobsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Timeline Flow Jobs",
+        "tags": [
+          "flow"
+        ]
+      },
+      "post": {
+        "description": "Prepare the Flow package for a PLACE in a script (`insert_at`): the prompt, the real pictures\nof the scenes on both sides, the cost. Only after staff agreed to the cost (`confirm_cost`);\notherwise nothing is made. One waiting package per place. When the clip comes back\n(`.../flow-jobs/{id}/import`) and is indexed it is put in the video at that place.",
+        "operationId": "flow_create_timeline_flow_job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimelineFlowJobIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Timeline Flow Job",
+        "tags": [
+          "flow"
+        ]
+      }
+    },
     "/api/timelines/{timeline_id}/lineage": {
       "get": {
         "description": "Draft -> clips -> scenes -> source videos (what each shot was cut from).",
@@ -7035,6 +13351,212 @@
         "summary": "Get Lineage",
         "tags": [
           "planning"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/overlay-layout": {
+      "post": {
+        "description": "The box the server draws a text in (and why one does not fit) for a text and a place, so\nthe editor can show exactly what the render will do. Saves nothing.",
+        "operationId": "timeline-edit_overlay_layout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlayLayoutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverlayLayoutOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overlay Layout",
+        "tags": [
+          "timeline-edit"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/overlays": {
+      "patch": {
+        "description": "Move, scale or turn texts and effects, change the look of a text, the font pack and the\nchecklist corner. Saved only when the planning schema, the safe zone and the minimum text size\naccept the whole request; the version of the script (`updated_at`) must still be the one the\nperson edited.",
+        "operationId": "timeline-edit_edit_overlays",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlaysPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverlayPatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Overlays",
+        "tags": [
+          "timeline-edit"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/revise-batch": {
+      "post": {
+        "description": "The \"Gửi AI sửa tất cả\" send: queue ONE rewrite of the script (the old version stays) that\ncarries everything the person marked, and record each item as a feedback event (status\n`sent`, one batch id) in the same transaction. Refused while an earlier rewrite of this\nscript is queued or running.",
+        "operationId": "timeline-edit_revise_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseBatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviseBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revise Batch",
+        "tags": [
+          "timeline-edit"
+        ]
+      }
+    },
+    "/api/timelines/{timeline_id}/script-approved": {
+      "post": {
+        "description": "The owner approves this script (its text and scenes), which lets 3D be proposed for it\nbefore any render is approved. The mark (`script_approved`: who, when) lives in the\ntimeline's own `validation_report`, because a script is one timeline: a redo or a revision\nis another timeline and starts unapproved. Done once: asking again changes nothing and writes\nno second event. 409 while the script still has something to settle (not valid).",
+        "operationId": "ai-suggestions_approve_script",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeline_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggestions3dOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Script",
+        "tags": [
+          "ai-suggestions"
         ]
       }
     },

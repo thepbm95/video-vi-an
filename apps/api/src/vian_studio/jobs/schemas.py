@@ -24,6 +24,11 @@ class JobError(VianError):
     the technical detail, which the runner only logs.
     """
 
+    # The code of a provider failure ("ai_usage_limit", "ai_login", "ai_timeout", "ai_other"; set by
+    # ai/base.py; "ai_output_invalid": an answer still invalid after the repair). The runner keeps
+    # it in the failed job's result (`error_code`), never the detail.
+    failure_code: str | None = None
+
     def __init__(self, message: str = "", *, notice: str | None = None) -> None:
         super().__init__(message)
         self.notice = notice
@@ -34,6 +39,8 @@ class RetryableJobError(VianError):
 
     A job gets `max_attempts` runs in total (default 3: one run plus at most two retries).
     """
+
+    failure_code: str | None = None  # see JobError.failure_code
 
 
 class WaitingJobError(RetryableJobError):
@@ -61,6 +68,12 @@ class WaitingJobError(RetryableJobError):
             f"Đã chờ quá {hours:g} giờ mà vẫn chưa chạy được nên đã dừng. "
             "Bấm Thử lại để chạy lại."
         )
+
+
+def failure_code_of(exc: BaseException) -> str | None:
+    """The `failure_code` a failure carries, if any (only provider errors carry one)."""
+    code = getattr(exc, "failure_code", None)
+    return code if isinstance(code, str) and code else None
 
 
 @dataclass(frozen=True)

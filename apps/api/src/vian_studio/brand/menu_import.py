@@ -155,7 +155,7 @@ class OwnerMenu(_Strict):
             for text in (entry.name, *entry.aliases):
                 key = name_key(text)
                 if key in owners:
-                    raise ValueError("duplicate dish name or alias in the menu file")
+                    raise ValueError("trùng tên món hoặc tên gọi trong tệp thực đơn")
                 owners[key] = entry.name
         return self
 
@@ -198,25 +198,25 @@ def _describe(error: ValidationError) -> str:
 
 def _require_owner_approval(data: dict[str, Any]) -> None:
     if data.get("needs_owner_review") is not False:
-        raise MenuImportRefused("menu file refused: needs_owner_review must be false")
+        raise MenuImportRefused("Không nhập thực đơn: tệp chưa được chủ quán duyệt xong.")
     approved = data.get("owner_approved_on")
     if not isinstance(approved, str) or not approved.strip():
-        raise MenuImportRefused("menu file refused: owner_approved_on is missing")
+        raise MenuImportRefused("Không nhập thực đơn: tệp thiếu ngày chủ quán duyệt")
     if data.get("aliases_to_confirm"):
-        raise MenuImportRefused("menu file refused: aliases_to_confirm is not empty")
+        raise MenuImportRefused("Không nhập thực đơn: còn tên gọi chưa xác nhận trong tệp")
 
 
 def parse_menu_file(raw: bytes) -> OwnerMenu:
     if len(raw) > MAX_MENU_BYTES:
-        raise MenuImportError(f"menu file is larger than {MAX_MENU_BYTES} bytes")
+        raise MenuImportError(f"Tệp thực đơn lớn hơn {MAX_MENU_BYTES} byte")
     try:
         data = json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as exc:
-        raise MenuImportError("menu file is not valid UTF-8 JSON") from exc
+        raise MenuImportError("Tệp thực đơn không phải JSON UTF-8 hợp lệ") from exc
     if not isinstance(data, dict):
-        raise MenuImportError("menu file must be a JSON object")
+        raise MenuImportError("Tệp thực đơn phải là một đối tượng JSON")
     _require_owner_approval(data)
     try:
         return OwnerMenu.model_validate(data)
     except ValidationError as exc:
-        raise MenuImportError(f"menu file is invalid: {_describe(exc)}") from exc
+        raise MenuImportError(f"Tệp thực đơn không hợp lệ: {_describe(exc)}") from exc

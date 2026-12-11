@@ -55,6 +55,35 @@ Transition = Literal[
 ]
 TextPosition = Literal["top", "middle", "bottom"]
 
+# Shared overlay-geometry vocabulary (phase B, task X1). The renderer (T11) gives each id its
+# drawing; the schema only fixes which ids exist. The LLM is never asked for any of them.
+# Text looks: the designs the owner approved, 1-31 without 16, plus the labels 16b and 16c.
+# (12, 18 and 26 are accepted now; their renderers come later.)
+LookId = Literal[
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
+    "16b", "16c", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
+    "29", "30", "31",
+]  # fmt: skip
+# The four accent colours of the editor's palette (Vị An brown, earth brown, earth orange, beige).
+AccentId = Literal["vi_an_brown", "earth_brown", "earth_orange", "beige"]
+# Font packs: the house font and the nine packs P1-P9.
+FontPackId = Literal["vi_an", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"]
+# The effects of a clip that may be moved (VideoClip.placements).
+EffectSlot = Literal["sticker", "glass_tag", "steam", "numeral"]
+LOOK_IDS: tuple[str, ...] = get_args(LookId)
+# T11-polish (Neon's K3 grading): the looks the AI may choose for a video's visual plan. The owner
+# still picks any of the 32 by hand in the editor. Left out: 5 glow (old, small), 8 handwriting (25
+# does it better), 13 stamp (a near twin of 7, which stays), 14 chalkboard (everyday), 17 comment
+# bubble (only for comment clips), 19 hollow letters, 21 neon (pink clashes with the food), 24 retro
+# (busy marks), 26 shuffle (techy).
+AI_EXCLUDED_LOOK_IDS: frozenset[str] = frozenset(
+    {"5", "8", "13", "14", "17", "19", "21", "24", "26"}
+)
+AI_LOOK_IDS: tuple[str, ...] = tuple(i for i in LOOK_IDS if i not in AI_EXCLUDED_LOOK_IDS)
+ACCENT_IDS: tuple[str, ...] = get_args(AccentId)
+FONT_PACK_IDS: tuple[str, ...] = get_args(FontPackId)
+EFFECT_SLOTS: tuple[str, ...] = get_args(EffectSlot)
+
 FORMAT_KEYS: tuple[str, ...] = get_args(FormatKey)
 LEGACY_FORMAT_BY_PILLAR: dict[str, str] = {"food_craving": "story", "brand_story": "space"}
 # Where an overlay style sits when neither the overlay nor its format says otherwise.
@@ -287,6 +316,7 @@ FORMATS: dict[str, VideoFormat] = {
                 {"zoom_in", "spotlight", "pan_up", "pan_down", "swing", "rack_focus", "letterbox"}
             ),
             looks=frozenset({"warm", "vivid", "fade_in_color", "warm_bloom"}),
+            end_card_default=True,
         ),
         VideoFormat(
             key="kitchen",

@@ -1,0 +1,11 @@
+{
+  "name": "vian-threejs-stage",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Headless Three.js stage for the Vi An video effects (rendered by vian_studio.rendering.threejs)",
+  "dependencies": {
+    "playwright-core": "1.64.1",
+    "three": "^0.170.0"
+  }
+}

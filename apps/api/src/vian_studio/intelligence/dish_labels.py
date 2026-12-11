@@ -17,6 +17,10 @@ Resolution for one scene:
   dropped from the set, while the decision stays in force (the owner's set is exclusive for the
   scene), so nothing else can be named there until the owner confirms again.
 
+A clip an AI or an animation made (`source_videos.origin` set, phase B W2) can never be named
+after a dish: its scenes always resolve to an EMPTY set ("none"), whatever the owner confirmed
+and whatever the clip text says, so no claim, shortlist or library check takes it as evidence.
+
 Everything is pure except `load_owner_labels` / `owner_dishes_by_ref` / `confirmation_times`,
 the only database reads. The pure part imports nothing from `corrections` at run time (that
 module imports this one to date its removals), the loaders import it inside the function.
@@ -32,7 +36,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from vian_studio.intelligence.text import dish_key
-from vian_studio.models import DishLabel, Scene
+from vian_studio.models import DishLabel, Scene, SourceVideo
 
 if TYPE_CHECKING:
     from vian_studio.intelligence.corrections import SceneCorrection
@@ -146,14 +150,16 @@ class OwnerLabels:
         clip_rows: Mapping[uuid.UUID, LabelRow],
         menu: MenuIndex | MenuItems,
         corrections: "Mapping[uuid.UUID, SceneCorrection] | None" = None,
+        ai_sources: Iterable[uuid.UUID] = (),
     ) -> None:
         self._scene_rows = dict(scene_rows)
         self._clip_rows = dict(clip_rows)
+        self._ai_sources = frozenset(ai_sources)
         self._menu = menu if isinstance(menu, MenuIndex) else MenuIndex(menu)
         self._corrections = corrections or {}
 
     def __bool__(self) -> bool:
-        return bool(self._scene_rows or self._clip_rows)
+        return bool(self._scene_rows or self._clip_rows or self._ai_sources)
 
     def clip_row(self, source_id: uuid.UUID) -> LabelRow | None:
         """The clip's own stored decision (whether or not its scenes inherit it)."""
@@ -176,7 +182,10 @@ class OwnerLabels:
 
     def dishes_for(self, scene_id: uuid.UUID, source_id: uuid.UUID | None) -> frozenset[str] | None:
         """Dishes the scene may be NAMED by the owner's decision: None when no decision is in
-        force (no row, or an orphaned one), an empty set for "không phải món ăn"."""
+        force (no row, or an orphaned one), an empty set for "không phải món ăn" and for any scene
+        of a clip an AI made (never a dish, whatever the owner confirmed)."""
+        if source_id is not None and source_id in self._ai_sources:
+            return frozenset()
         label = self.for_scene(scene_id, source_id)
         return label.dishes if label is not None and label.decision else None
 
@@ -206,16 +215,22 @@ def load_owner_labels(
 
     scene_rows: dict[uuid.UUID, LabelRow] = {}
     clip_rows: dict[uuid.UUID, LabelRow] = {}
+    ai_sources = frozenset(
+        session.scalars(select(SourceVideo.id).where(SourceVideo.origin.is_not(None)))
+    )
     for label in session.scalars(select(DishLabel)):
         if label.scene_id is not None:
             scene_rows[label.scene_id] = _row_of(label)
         elif label.source_video_id is not None:
             clip_rows[label.source_video_id] = _row_of(label)
     if not scene_rows and not clip_rows:
-        return OwnerLabels({}, {}, ())  # nothing to resolve: no menu or Báo sai read
+        # nothing to resolve: no menu or Báo sai read
+        return OwnerLabels({}, {}, (), ai_sources=ai_sources)
     if corrections is None:
         corrections = load_corrections(session, scene_ids)
-    return OwnerLabels(scene_rows, clip_rows, verified_menu(session), corrections)
+    return OwnerLabels(
+        scene_rows, clip_rows, verified_menu(session), corrections, ai_sources=ai_sources
+    )
 
 
 def _scene_ids(refs: Iterable[str]) -> dict[uuid.UUID, str]:
@@ -238,6 +253,30 @@ def _sources_of(session: Session, scene_ids: Iterable[uuid.UUID]) -> dict[uuid.U
             select(Scene.id, Scene.source_video_id).where(Scene.id.in_(wanted))
         )
     }
+
+
+class SourceNotRealError(ValueError):
+    """A dish label was asked for a scene or clip that an AI or an animation made. Refused in
+    the write itself (`routes.dish_labels` turns it into a 422 with the same code)."""
+
+    code = "source_not_real"
+    message = "Cảnh do AI tạo không gắn tên món được."
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
+
+
+def require_real_footage(
+    session: Session, *, source_id: uuid.UUID | None = None, scene_id: uuid.UUID | None = None
+) -> None:
+    """Raise SourceNotRealError when the clip (or the clip of the scene) is not real footage."""
+    stmt = select(SourceVideo.origin)
+    if scene_id is not None:
+        stmt = stmt.join(Scene, Scene.source_video_id == SourceVideo.id).where(Scene.id == scene_id)
+    else:
+        stmt = stmt.where(SourceVideo.id == source_id)
+    if session.scalar(stmt) is not None:
+        raise SourceNotRealError()
 
 
 def owner_dishes_by_ref(session: Session, refs: Iterable[str]) -> dict[str, frozenset[str]]:

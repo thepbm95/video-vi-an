@@ -17,6 +17,7 @@ from vian_studio.domain.enums import (
     RenderStatus,
 )
 from vian_studio.models import Concept, Job, Scene, Setting, Timeline
+from vian_studio.planning.scripting import SCRIPTING_FROM_KEY, SCRIPTING_JOB_KEY
 
 
 def _jobs(env: ApiEnv, kind: JobKind) -> list[Job]:
@@ -117,6 +118,129 @@ def test_script_concept_refuses_unknown_and_already_scripted_ideas(env: ApiEnv) 
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "concept_not_proposed"
     assert _jobs(env, JobKind.CONCEPT_GENERATE) == []
+
+
+def _add_scripting(env: ApiEnv, data: dict[str, Any] | None = None) -> uuid.UUID:
+    """An idea left in SCRIPTING (its script job died), as a worker crash leaves it."""
+    with env.factory() as session:
+        concept = Concept(
+            pillar=ContentPillar.FOOD_CRAVING,
+            prompt_version="test",
+            summary="Ý tưởng thử\nHook: thử\nTóm tắt",
+            data=data or {},
+            status=ConceptStatus.SCRIPTING,
+        )
+        session.add(concept)
+        session.commit()
+        return concept.id
+
+
+def _add_script_job(env: ApiEnv, concept_id: uuid.UUID, status: JobStatus) -> uuid.UUID:
+    job = Job(
+        kind=JobKind.CONCEPT_GENERATE,
+        dedupe_key=f"script:{concept_id}",
+        payload={"concept_id": str(concept_id)},
+        status=status,
+    )
+    with env.factory() as session:
+        session.add(job)
+        session.commit()
+        return job.id
+
+
+def _held_idea(env: ApiEnv, job_status: JobStatus) -> tuple[uuid.UUID, uuid.UUID]:
+    """An idea SCRIPTING and held by one script job in `job_status` (what the worker records)."""
+    concept_id = _add_scripting(env)
+    job_id = _add_script_job(env, concept_id, job_status)
+    with env.factory() as session:
+        concept = session.get(Concept, concept_id)
+        assert concept is not None
+        concept.data = {SCRIPTING_FROM_KEY: "proposed", SCRIPTING_JOB_KEY: str(job_id)}
+        session.commit()
+    return concept_id, job_id
+
+
+def _concept_status(env: ApiEnv, concept_id: uuid.UUID) -> ConceptStatus:
+    with env.factory() as session:
+        concept = session.get(Concept, concept_id)
+        assert concept is not None
+        return concept.status
+
+
+def test_script_concept_unsticks_an_idea_left_scripting_when_no_job_is_active(env: ApiEnv) -> None:
+    concept_id = _add_scripting(env)
+    response = env.client.post(f"/api/concepts/{concept_id}/script", headers=env.headers)
+    assert response.status_code == 202
+    [job] = _jobs(env, JobKind.CONCEPT_GENERATE)
+    assert job.status is JobStatus.QUEUED
+    assert _concept_status(env, concept_id) is ConceptStatus.PROPOSED
+
+
+@pytest.mark.parametrize("status", [JobStatus.QUEUED, JobStatus.RUNNING])
+def test_script_concept_refused_while_its_script_job_is_active(
+    env: ApiEnv, status: JobStatus
+) -> None:
+    concept_id = _add_scripting(env)
+    _add_script_job(env, concept_id, status)
+    response = env.client.post(f"/api/concepts/{concept_id}/script", headers=env.headers)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "concept_not_proposed"
+    assert _concept_status(env, concept_id) is ConceptStatus.SCRIPTING
+    assert len(_jobs(env, JobKind.CONCEPT_GENERATE)) == 1
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"scripting_from": "shortlisted"},  # recorded when the script started
+        {"storyboard_approved": {"by": "test", "at": "2026-12-10T00:00:00"}},  # older row
+    ],
+)
+def test_script_concept_puts_back_the_approved_status_it_had(
+    env: ApiEnv, data: dict[str, Any]
+) -> None:
+    concept_id = _add_scripting(env, data)
+    response = env.client.post(f"/api/concepts/{concept_id}/script", headers=env.headers)
+    # Not proposed any more: an approved storyboard is scripted by its own approval route.
+    assert response.status_code == 409
+    assert _concept_status(env, concept_id) is ConceptStatus.SHORTLISTED
+    assert _jobs(env, JobKind.CONCEPT_GENERATE) == []
+
+
+@pytest.mark.parametrize("job_status", [JobStatus.QUEUED, JobStatus.RUNNING])
+def test_script_concept_refused_while_the_job_holding_the_idea_is_active(
+    env: ApiEnv, job_status: JobStatus
+) -> None:
+    concept_id, job_id = _held_idea(env, job_status)
+    response = env.client.post(f"/api/concepts/{concept_id}/script", headers=env.headers)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "concept_not_proposed"
+    assert _concept_status(env, concept_id) is ConceptStatus.SCRIPTING
+    assert [job.id for job in _jobs(env, JobKind.CONCEPT_GENERATE)] == [job_id]
+
+
+@pytest.mark.parametrize("job_status", [JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.SUCCEEDED])
+def test_script_concept_takes_back_an_idea_whose_holder_has_ended(
+    env: ApiEnv, job_status: JobStatus
+) -> None:
+    concept_id, _ = _held_idea(env, job_status)
+    response = env.client.post(f"/api/concepts/{concept_id}/script", headers=env.headers)
+    assert response.status_code == 202
+    assert _concept_status(env, concept_id) is ConceptStatus.PROPOSED
+    with env.factory() as session:
+        concept = session.get(Concept, concept_id)
+        assert concept is not None
+        assert SCRIPTING_JOB_KEY not in (concept.data or {})
+    assert sorted(job.status for job in _jobs(env, JobKind.CONCEPT_GENERATE)) == sorted(
+        [job_status, JobStatus.QUEUED]
+    )
+
+
+def test_script_concept_takes_back_an_idea_whose_holder_is_gone(env: ApiEnv) -> None:
+    concept_id = _add_scripting(env, {SCRIPTING_JOB_KEY: str(uuid.uuid4())})
+    response = env.client.post(f"/api/concepts/{concept_id}/script", headers=env.headers)
+    assert response.status_code == 202
+    assert _concept_status(env, concept_id) is ConceptStatus.PROPOSED
 
 
 @pytest.mark.parametrize("drafts", [0, 6, -1])
@@ -473,7 +597,7 @@ def test_settings_the_worker_ignores_are_not_editable(env: ApiEnv, key: str) -> 
     assert response.status_code == 422
     assert response.json()["error"]["details"][0]["key"] == key
     body = env.client.get("/api/settings").json()
-    assert body["editable"] == ["tiktok_channel_url"]
+    assert body["editable"] == ["ai_provider", "tiktok_channel_url"]
     assert body["overrides"] == {}
 
 
@@ -496,7 +620,7 @@ def test_a_stored_drafts_per_day_row_is_ignored(env: ApiEnv) -> None:
     body = response.json()
     assert body["overrides"] == {}
     assert "drafts_per_day" not in body["effective"]
-    assert body["editable"] == ["tiktok_channel_url"]
+    assert body["editable"] == ["ai_provider", "tiktok_channel_url"]
 
 
 def test_the_channel_override_is_used_by_the_next_sync(env: ApiEnv) -> None:

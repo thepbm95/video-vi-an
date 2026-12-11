@@ -78,13 +78,26 @@ def test_a_null_end_card_is_stored_as_the_format_default(world: World) -> None:
         FakeClaudeClient(concepts_with("slow_closeup"), timeline_for)
     ).create_draft(ContentPillar.FOOD_CRAVING)
     assert (closeup.validation_report or {})["format"] == "slow_closeup"
-    assert closeup.data["end_card"] is False
+    assert closeup.data["end_card"] is True
+    montage = world.service(
+        FakeClaudeClient(concepts_with("fast_montage"), timeline_for)
+    ).create_draft(ContentPillar.FOOD_CRAVING, video_format="fast_montage")
+    assert (montage.validation_report or {})["format"] == "fast_montage"
+    assert montage.data["end_card"] is False
 
 
 def test_claude_s_own_end_card_choice_is_kept(world: World) -> None:
     world.scenes(40)
     client = FakeClaudeClient(concepts_for, with_effects(end_card=False))
     assert world.service(client).create_draft(ContentPillar.FOOD_CRAVING).data["end_card"] is False
+    closeup_off = world.service(
+        FakeClaudeClient(concepts_with("slow_closeup"), with_effects(end_card=False))
+    ).create_draft(ContentPillar.FOOD_CRAVING, video_format="slow_closeup")
+    assert closeup_off.data["end_card"] is False
+    montage_on = world.service(
+        FakeClaudeClient(concepts_with("fast_montage"), with_effects(end_card=True))
+    ).create_draft(ContentPillar.FOOD_CRAVING, video_format="fast_montage")
+    assert montage_on.data["end_card"] is True
 
 
 def test_a_panel_scene_counts_as_used_by_the_draft(world: World) -> None:

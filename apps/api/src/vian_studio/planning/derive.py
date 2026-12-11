@@ -15,12 +15,15 @@ fixed rule and recorded as a short English note (reused in the repair prompt).
 """
 
 import copy
+import logging
+from collections.abc import Mapping
 from typing import Any, TypeGuard
 
 from vian_studio.planning.schemas import (
     DURATION_TOLERANCE_MS,
     MAX_VIDEO_CLIPS,
     PlanningContext,
+    SceneBounds,
     TimelineDraft,
     json_schema_for,
 )
@@ -41,9 +44,12 @@ DERIVED_FIELDS: frozenset[str] = frozenset(
     }
 )
 
+logger = logging.getLogger(__name__)
+
 _SCHEMA_VERSION = "1.0"
 _CROP_MODES = frozenset({"smart_9_16", "center_9_16"})
 _DEFAULT_CROP_MODE = "smart_9_16"
+_SCENE_SLIP_NOTE = "đã sửa mã cảnh chép sai"
 
 
 CLIPS_DESCRIPTION = (
@@ -121,9 +127,167 @@ def _fill(data: Any, ctx: PlanningContext, notes: list[str]) -> None:
     video = tracks.get("video") if isinstance(tracks, dict) else None
     if not isinstance(timeline, dict) or not isinstance(video, list) or not video:
         return
+    _fix_scene_slips(data, timeline, video, ctx.scenes, notes)
     starts, ends, ids, total = _fill_clips(video, notes)
     _fill_top_level(timeline, ctx, total, notes)
+    _drop_outside_refs(data, ids, _panel_owners(video), notes)
     _fill_beats(data, starts, ends, ids, notes)
+
+
+def _one_edit_apart(written: str, real: str) -> bool:
+    """True when the two ids differ by one character: one substitution (same length, one Hamming
+    step), or one insertion or deletion (Levenshtein distance 1)."""
+    if written == real or abs(len(written) - len(real)) > 1:
+        return False
+    if len(written) == len(real):
+        return sum(a != b for a, b in zip(written, real, strict=True)) == 1
+    longer, shorter = (written, real) if len(written) > len(real) else (real, written)
+    return any(longer[:i] + longer[i + 1 :] == shorter for i in range(len(longer)))
+
+
+def _corrected_scene(written: Any, scenes: Mapping[str, SceneBounds]) -> str | None:
+    """The one shortlist scene a copied scene id is one character away from, when `written` is not
+    on the shortlist itself; None when there are none or two or more (the validator decides)."""
+    if not isinstance(written, str) or written in scenes:
+        return None
+    near = [scene for scene in scenes if _one_edit_apart(written, scene)]
+    return near[0] if len(near) == 1 else None
+
+
+def _slip_note(where: str, written: str, real: str, notes: list[str]) -> None:
+    note = (
+        f"{where} named scene {written!r}, which is not on the shortlist; changed to {real!r} "
+        f"({_SCENE_SLIP_NOTE}; auto-fixed)"
+    )
+    notes.append(note)
+    logger.warning("%s", note)
+
+
+def _fix_scene_slips(
+    data: dict[str, Any],
+    timeline: dict[str, Any],
+    video: list[Any],
+    scenes: Mapping[str, SceneBounds],
+    notes: list[str],
+) -> None:
+    """A scene id the planner copied with one wrong character (`scene-12q` for `scene-12`)
+    becomes the one shortlist scene it is one edit away from: in the clips, their panels, the
+    beats and the claims' scene_text citations. Two candidates or none: left as written. Runs
+    before any id is read."""
+    for index, clip in enumerate(video):
+        if not isinstance(clip, dict):
+            continue
+        real = _corrected_scene(clip.get("scene_id"), scenes)
+        if real is not None:
+            _slip_note(f"clip {index}", clip["scene_id"], real, notes)
+            clip["scene_id"] = real
+        panels = clip.get("panels")
+        for position, panel in enumerate(panels if isinstance(panels, list) else []):
+            if not isinstance(panel, dict):
+                continue
+            real = _corrected_scene(panel.get("scene_id"), scenes)
+            if real is not None:
+                where = f"panel {position} of clip {index}"
+                _slip_note(where, panel["scene_id"], real, notes)
+                panel["scene_id"] = real
+    beats = data.get("beats")
+    for index, beat in enumerate(beats if isinstance(beats, list) else []):
+        listed = beat.get("scene_ids") if isinstance(beat, dict) else None
+        if not isinstance(listed, list):
+            continue
+        for position, scene in enumerate(listed):
+            real = _corrected_scene(scene, scenes)
+            if real is not None:
+                _slip_note(f"beat {index} ({_role(beat)})", scene, real, notes)
+                listed[position] = real
+    claims = timeline.get("claims")
+    for index, claim in enumerate(claims if isinstance(claims, list) else []):
+        evidence = claim.get("evidence") if isinstance(claim, dict) else None
+        for citation in evidence if isinstance(evidence, list) else []:
+            if not isinstance(citation, dict) or citation.get("kind") != "scene_text":
+                continue
+            real = _corrected_scene(citation.get("ref"), scenes)
+            if real is not None:
+                _slip_note(f"claim {index}", citation["ref"], real, notes)
+                citation["ref"] = real
+
+
+def _panel_owners(video: list[Any]) -> dict[str, str]:
+    """Each panel's scene id -> the scene id of the clip that shows it (the first, when two do).
+    A scene that is also a clip of its own is not a panel here."""
+    clips = {clip.get("scene_id") for clip in video if isinstance(clip, dict)}
+    owners: dict[str, str] = {}
+    for clip in video:
+        if not isinstance(clip, dict) or not isinstance(clip.get("scene_id"), str):
+            continue
+        panels = clip.get("panels")
+        for panel in panels if isinstance(panels, list) else []:
+            scene = panel.get("scene_id") if isinstance(panel, dict) else None
+            if isinstance(scene, str) and scene not in clips:
+                owners.setdefault(scene, clip["scene_id"])
+    return owners
+
+
+def _map_panel_refs(
+    beat: dict[str, Any], index: int, owners: dict[str, str], notes: list[str]
+) -> None:
+    """A beat that names the scene of a panel (a polaroid or a split screen shows several scenes
+    in one clip) means the clip that shows it: the beat lists the outer scene of the clip, once."""
+    listed = beat["scene_ids"]
+    if not any(scene in owners for scene in listed if isinstance(scene, str)):
+        return
+    mapped: list[Any] = []
+    for scene in listed:
+        owner = owners.get(scene) if isinstance(scene, str) else None
+        if owner is not None:
+            note = (
+                f"beat {index} ({_role(beat)}) named panel scene {scene!r}; "
+                f"mapped to its clip {owner!r} (auto-fixed)"
+            )
+            notes.append(note)
+            logger.warning("%s", note)
+        item = owner if owner is not None else scene
+        if item not in mapped:
+            mapped.append(item)
+    beat["scene_ids"] = mapped
+
+
+def _drop_outside_refs(
+    data: dict[str, Any], ids: list[str], owners: dict[str, str], notes: list[str]
+) -> None:
+    """A beat (full form) that names the scene of a panel: mapped to the clip that shows it. One
+    that names a scene which is not a clip of tracks.video: the reference
+    is removed, a warning logged, when the beat keeps another clip. A beat left with none is kept
+    as written, so the repair sees it and the valid scene ids. Runs before validation, so the
+    AI repair is only asked for what code cannot settle."""
+    beats = data.get("beats")
+    if not isinstance(beats, list):
+        return
+    for index, beat in enumerate(beats):
+        if not isinstance(beat, dict) or not isinstance(beat.get("scene_ids"), list):
+            continue
+        _map_panel_refs(beat, index, owners, notes)
+        listed = beat["scene_ids"]
+        outside = [scene for scene in listed if scene not in ids]
+        if not outside:
+            continue
+        kept = [scene for scene in listed if scene in ids]
+        if not kept:
+            note = (
+                f"beat {index} ({_role(beat)}) names only scenes that are not clips "
+                f"({', '.join(str(s) for s in outside)}); left for the repair"
+            )
+            notes.append(note)
+            logger.warning("%s", note)
+            continue
+        beat["scene_ids"] = kept
+        for scene in outside:
+            note = (
+                f"beat {index} ({_role(beat)}) named scene {scene!r} that is not a clip; "
+                "removed (auto-fixed)"
+            )
+            notes.append(note)
+            logger.warning("%s", note)
 
 
 def _fill_clips(video: list[Any], notes: list[str]) -> tuple[list[int], list[int], list[str], int]:

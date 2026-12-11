@@ -39,7 +39,7 @@ export interface ConfirmPanelProps {
 }
 
 const input = "w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm";
-const primary = "px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-white text-xs font-bold";
+const primary = "px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white text-xs font-bold";
 const secondary = "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold";
 
 export default function ConfirmPanel({ timelineId, claims, ideaPending, ideaReason, onReportBadIdea, onChanged }: ConfirmPanelProps) {

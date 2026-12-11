@@ -21,12 +21,22 @@ from vian_studio.domain.enums import JobKind, JobStatus
 from vian_studio.jobs.schemas import wait_group
 from vian_studio.models import Job
 from vian_studio.models.base import utcnow
+from vian_studio.planning.scripting import put_back_for_jobs
 from vian_studio.repositories import JobRepository
 
 # `Job.result` key of a job waiting out a `WaitingJobError` (no migration: the result column is
 # free while the job is queued and is overwritten when it succeeds):
 # {"started_at": ISO (first wait), "retry_at": ISO (next run), "reason": exc.wait_reason}.
 WAIT_RESULT_KEY = "waiting"
+# `Job.result` key of a failed job whose failure came from an AI provider: its code only
+# ("ai_usage_limit", "ai_login", "ai_timeout", "ai_other"), see `JobError.failure_code`.
+ERROR_CODE_KEY = "error_code"
+# `last_error` of a job whose worker died while it ran: requeued, or failed with no attempt left.
+STALE_NOTICE = "stale running job recovered after worker stopped heartbeating"
+EXHAUSTED_NOTICE = (
+    "Việc đang chạy bị dừng giữa chừng (máy chủ tắt) và đã hết số lần thử lại. "
+    "Ý tưởng đã về trạng thái trước đó; thử lại từ màn ý tưởng."
+)
 
 
 class _Keep(Enum):
@@ -222,7 +232,7 @@ class JobService:
             .values(**values)
             .execution_options(synchronize_session=False)
         )
-        return self._execute_rowcount(stmt) == 1
+        return self._execute_and_put_back(stmt) == 1
 
     def defer(
         self,
@@ -252,7 +262,7 @@ class JobService:
             )
             .execution_options(synchronize_session=False)
         )
-        return self._execute_rowcount(stmt) == 1
+        return self._execute_and_put_back(stmt) == 1
 
     def wake_waiting(self, group: str) -> int:
         """`wake_waiting_in_session` in a transaction of its own."""
@@ -276,7 +286,7 @@ class JobService:
             )
             .execution_options(synchronize_session=False)
         )
-        return self._execute_rowcount(stmt) == 1
+        return self._execute_and_put_back(stmt) == 1
 
     def recover_stale(
         self,
@@ -337,14 +347,25 @@ class JobService:
             .values(
                 status=case((exhausted, JobStatus.FAILED), else_=JobStatus.QUEUED),
                 finished_at=case((exhausted, now), else_=None),
-                last_error="stale running job recovered after worker stopped heartbeating",
+                last_error=case((exhausted, EXHAUSTED_NOTICE), else_=STALE_NOTICE),
                 status_changed_at=now,
                 updated_at=now,
                 **_UNLOCK,
             )
             .execution_options(synchronize_session=False)
         )
-        return self._execute_rowcount(stmt)
+        return self._execute_and_put_back(stmt)
+
+    def _execute_and_put_back(self, stmt: Any) -> int:
+        """`_execute_rowcount` for a job that may have ended: when the job is now FAILED or
+        CANCELLED, the ideas it holds go back to their status before, in the same transaction
+        (planning/scripting.py). A job that is queued again keeps its ideas SCRIPTING."""
+        with self._factory() as session:
+            rows = session.execute(stmt.returning(Job.id, Job.status)).all()
+            ended = [row.id for row in rows if row.status in _ENDED_STATUSES]
+            put_back_for_jobs(session, ended)
+            session.commit()
+            return len(rows)
 
     def _execute_rowcount(self, stmt: Any) -> int:
         with self._factory() as session:
@@ -353,6 +374,7 @@ class JobService:
             return int(result.rowcount)  # type: ignore[attr-defined]
 
 
+_ENDED_STATUSES: frozenset[JobStatus] = frozenset({JobStatus.FAILED, JobStatus.CANCELLED})
 _UNLOCK: dict[str, None] = {"worker_id": None, "locked_at": None, "heartbeat_at": None}
 
 

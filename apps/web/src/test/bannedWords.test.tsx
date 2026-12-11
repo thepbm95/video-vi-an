@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "@/lib/api";
-import { expectNoBannedWords } from "./visibleText";
+import { expectNoBannedWords, expectNoTechnicalCode } from "./visibleText";
 import CreateVideoView from "@/features/create/CreateVideoView";
 import VideosView from "@/features/videos/VideosView";
 import SourcesListView from "@/features/sources/SourcesListView";
 import SourceDetailView from "@/features/sources/SourceDetailView";
 import ProcessingProgress from "@/features/sources/ProcessingProgress";
+import SceneSearchView from "@/features/sources/SceneSearchView";
+import JobsTimelineView from "@/features/jobs/JobsTimelineView";
+import IdeaCard from "@/features/create/IdeaCard";
 import NotFound from "@/app/not-found";
 import Navigation from "@/components/Navigation";
 
@@ -20,6 +23,7 @@ vi.mock("@/lib/api", async () => {
     getTimelines: vi.fn(),
     getConcepts: vi.fn(),
     getSources: vi.fn(),
+    getJobs: vi.fn(),
     getSettings: vi.fn(),
     getSourceDetail: vi.fn(),
     analyzeSource: vi.fn(),
@@ -27,8 +31,9 @@ vi.mock("@/lib/api", async () => {
     computeFileHash: vi.fn(),
   };
 });
+const nav = vi.hoisted(() => ({ path: "/sources/src-101" }));
 vi.mock("next/navigation", async () => ({
-  usePathname: () => "/sources/src-101",
+  usePathname: () => nav.path,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn(), forward: vi.fn() }),
   useSearchParams: (await import("./searchParamsMock")).useSearchParams,
 }));
@@ -104,7 +109,7 @@ describe("Không còn chữ kỹ thuật ở giao diện thường", () => {
         ],
       },
     });
-    await screen.findByText(/1 trùng file đã có/);
+    await screen.findByText(/1 tệp trùng đã có/);
     expectNoBannedWords(container);
   });
 
@@ -131,5 +136,87 @@ describe("Không còn chữ kỹ thuật ở giao diện thường", () => {
     await waitFor(() => expect(api.analyzeSource).toHaveBeenCalled());
     await screen.findByText(/Chưa gửi được yêu cầu phân tích/);
     expectNoBannedWords(container);
+  });
+});
+
+const RAW_SUMMARY =
+  "Theo chân một bữa cơm\nHook: Ngồi xuống thôi, mâm cơm sắp lên rồi\n" +
+  "Kể bằng hình và chữ, tắt hoàn toàn âm thanh gốc (keep_source_audio=false), có thể không nhạc. " +
+  "Hook (0–2s): cận đĩa chả cá. Cultural_hook (0–3s): cảnh lối vào. Table (3–24s): bàn đã bày sẵn. Item 1: một món kho.";
+
+describe("Không còn mã snake_case ở các màn đã truy (D1)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    nav.path = "/sources/src-101";
+    vi.mocked(api.getJobs).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 });
+  });
+
+  const source = (over: Partial<api.SourceOut> = {}): api.SourceOut =>
+    ({
+      id: "src-1",
+      platform: "manual",
+      platform_video_id: null,
+      url: null,
+      media_url: "/api/media/src-1",
+      caption: "Clip chả cá",
+      duration_ms: 30000,
+      source_quality: "platform_ok",
+      import_status: "indexed",
+      scene_count: 2,
+      created_at: "2026-10-25T10:00:00Z",
+      published_at: null,
+      last_error: null,
+      ...over,
+    }) as api.SourceOut;
+
+  it("thẻ ý tưởng: tóm tắt thô của AI (keep_source_audio, cultural_hook) được dịch", () => {
+    const item = {
+      concept: { id: "c1", pillar: "food_craving", summary: RAW_SUMMARY, status: "proposed", score: null, created_at: "2026-11-12T10:00:00Z" },
+    } as unknown as React.ComponentProps<typeof IdeaCard>["item"];
+    const { container } = render(
+      <IdeaCard item={item} number={1} scriptingNow={false} onWriteScript={vi.fn()} onOpenScript={vi.fn()} onToggleFeatured={vi.fn()} featureBusy={false} featureError={null} />
+    );
+    expectNoTechnicalCode(container);
+    expect(container.textContent).toContain("Chuyện văn hoá (0–3 giây)");
+    expect(container.textContent).not.toContain("keep_source_audio");
+  });
+
+  it("Kho clip: thẻ clip nói nền tảng và chất lượng bằng tiếng Việt", async () => {
+    vi.mocked(api.getSources).mockResolvedValue({ items: [source()], total: 1, limit: 50, offset: 0 });
+    const { container } = render(<SourcesListView />);
+    await screen.findByText("Clip chả cá");
+    expectNoTechnicalCode(container);
+    expect(container.textContent).toContain("Bản tải từ mạng, đủ nét");
+  });
+
+  it("chi tiết clip: Nền tảng và Chất lượng bằng tiếng Việt", async () => {
+    vi.mocked(api.getSourceDetail).mockResolvedValue({ ...source(), platform: "tiktok", source_quality: "platform_low", scenes: [] } as api.SourceDetail);
+    const { container } = render(<SourceDetailView sourceId="src-1" />);
+    await screen.findByText("Clip chả cá");
+    expectNoTechnicalCode(container);
+    expect(container.textContent).toContain("Nền tảng: TikTok");
+    expect(container.textContent).toContain("Chất lượng: Bản tải từ mạng, kém nét");
+  });
+
+  it("Tìm cảnh: ô lọc nhãn không gợi ý mã food_close_up", () => {
+    const { container } = render(<SceneSearchView />);
+    fireEvent.click(screen.getByRole("button", { name: /bộ lọc/i }));
+    expectNoTechnicalCode(container);
+  });
+
+  it("Tiến độ tác vụ: mọi loại tác vụ có tên Việt, mô tả không còn (retry)", async () => {
+    nav.path = "/jobs";
+    const kinds = ["source_index", "source_download", "source_import", "render_review", "cleanup", "export", "voice_sample"] as const;
+    vi.mocked(api.getJobs).mockResolvedValue({
+      items: kinds.map((kind, i) => ({ ...job(`job-${i}`), kind })),
+      total: kinds.length,
+      limit: 100,
+      offset: 0,
+    });
+    const { container } = render(<JobsTimelineView />);
+    await screen.findByText("Chuẩn bị để tìm cảnh");
+    expectNoTechnicalCode(container);
+    expect(container.textContent).not.toContain("(retry)");
+    expect(container.textContent).not.toContain("(review)");
   });
 });

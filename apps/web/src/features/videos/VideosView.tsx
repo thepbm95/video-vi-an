@@ -17,10 +17,12 @@ import { usePoll } from "@/lib/usePoll";
 import { useUrlQuery } from "@/lib/useUrlQuery";
 import { formatLabel, friendlyError, friendlyText, videoStatus, videoStatusLabel } from "@/lib/labels";
 import { formatStamp } from "@/features/create/ideaCards";
-import { createHref } from "@/features/create/createUrl";
+import { createHref, scriptJobHref } from "@/features/create/createUrl";
+import { editorHref } from "@/features/editor/editorViews";
+import { featureFlags } from "@/lib/featureFlags";
 import Notice from "@/features/create/Notice";
 import StepIdeas from "@/features/create/StepIdeas";
-import { defaultVideoTab, parseVideoTab, VIDEO_TABS, videoTab, type VideoTab } from "./videoTabs";
+import { defaultVideoTab, parseVideoTab, videoOpenHref, VIDEO_TABS, videoTab, type VideoTab } from "./videoTabs";
 
 const LIST_POLL_MS = 10000;
 const nothingRendering = (page: TimelinePage) =>
@@ -158,12 +160,12 @@ export default function VideosView() {
   };
 
   const openScript = useCallback(
-    (timelineId: string) => router.push(createHref({ timeline: timelineId, step: "script" })),
+    (timelineId: string) => router.push(featureFlags.editorV3 ? editorHref(timelineId) : createHref({ timeline: timelineId, step: "script" })),
     [router]
   );
   // After "Viết kịch bản" the person watches that job in Tạo video; the idea is saved either way.
   const scriptQueued = useCallback(
-    (conceptId: string, job: JobOut) => router.push(createHref({ step: "ideas", job: job.id, concept: conceptId })),
+    (conceptId: string, job: JobOut) => router.push(scriptJobHref(conceptId, job.id, featureFlags.createV3)),
     [router]
   );
 
@@ -260,7 +262,7 @@ export default function VideosView() {
                   {videoStatusLabel(t.render_status)}
                 </span>
                 <Link
-                  href={`/?timeline=${encodeURIComponent(t.id)}`}
+                  href={videoOpenHref(tab ?? "kich-ban", t.id, featureFlags.editorV3)}
                   aria-label={`${script ? "Mở kịch bản" : "Mở video"}: ${title}`}
                   className="w-full sm:w-auto text-center px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold"
                 >

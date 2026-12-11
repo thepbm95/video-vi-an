@@ -407,6 +407,9 @@ export default function DishLabelsView() {
           <div className="h-2 rounded-full bg-slate-800 overflow-hidden" aria-hidden="true">
             <div className="h-full bg-emerald-500" style={{ width: `${percent}%` }} />
           </div>
+          {summary.ai_clips > 0 && (
+            <p className="text-xs text-slate-400">{`${summary.ai_clips} clip do AI tạo không cần xác nhận món.`}</p>
+          )}
           {summary.orphaned_labels > 0 && (
             <p className="text-sm text-amber-300">{`${summary.orphaned_labels} nhãn thuộc món đã đổi tên hoặc bỏ khỏi menu. Chọn mục “Cần xác nhận lại” để xác nhận lại.`}</p>
           )}
@@ -431,8 +434,8 @@ export default function DishLabelsView() {
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input
             type="search"
-            aria-label="Tìm clip theo tên file"
-            placeholder="Tìm theo tên file (không cần dấu)"
+            aria-label="Tìm clip theo tên tệp"
+            placeholder="Tìm theo tên tệp (không cần dấu)"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 pr-3 py-2 w-72 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-orange-500"

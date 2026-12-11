@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from vian_studio.domain.enums import SourceOrigin
+
 
 class DiscoveredVideo(BaseModel):
     """One extractor listing entry. Fields the extractor omitted stay `None`.
@@ -41,6 +43,12 @@ class ManualImport(BaseModel):
     caption: str | None = Field(default=None, max_length=5000)
     published_at: datetime | None = None
     duration_ms: int | None = Field(default=None, ge=0)
+    # A clip an AI or an animation made (not real footage): its audio is cut at import, it is
+    # labelled so, and it is never evidence of a dish. `origin_ref` says what asked for it
+    # (kept in `extracted_meta`), e.g. the idea and the Flow package.
+    origin: SourceOrigin | None = None
+    origin_ref: dict[str, Any] | None = None
+    animated_lines: tuple[str, ...] | None = None
 
 
 class SyncSummary(BaseModel):

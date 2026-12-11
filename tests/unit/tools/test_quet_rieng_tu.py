@@ -104,12 +104,12 @@ def test_known_names_from_an_outside_file_match_ignoring_case_and_accents(
     scanner: ModuleType, tmp_path: Path
 ) -> None:
     names = tmp_path.parent / (tmp_path.name + "-ten.txt")
-    names.write_text("# ghi chu\nvan mau\nvanmau\n=mùa\n", encoding="utf-8")
+    names.write_text("# ghi chu\nvan mau\nvanmau\n=mơ\n", encoding="utf-8")
     root = _tree(
         tmp_path,
         **{
             "a.json": '{"t": "ANH VĂN MẪU CÓ QUA", "u": "vanmau", "v": "Van Mau"}',
-            "b.txt": "MÙA HÈ ĐẾN",
+            "b.txt": "MƠ ĐẸP LẮM",
         },
     )
     hits, _kept, _names = scanner.scan(root, [], names)
@@ -117,17 +117,17 @@ def test_known_names_from_an_outside_file_match_ignoring_case_and_accents(
     assert lines == [("a.json", 1), ("b.txt", 1)]
     # the name is never echoed back (folded hits say "(da che)", exact ones are masked)
     assert all("mau" not in hit["noi_dung"].lower() for hit in hits)
-    assert all("mùa" not in hit["noi_dung"].lower() for hit in hits)
+    assert all("mơ" not in hit["noi_dung"].lower() for hit in hits)
 
 
 def test_an_accent_sensitive_name_does_not_fire_on_the_ordinary_word(
     scanner: ModuleType, tmp_path: Path
 ) -> None:
     names = tmp_path.parent / (tmp_path.name + "-ten.txt")
-    names.write_text("=mùa\n", encoding="utf-8")
-    root = _tree(tmp_path, **{"a.txt": "Tôi đi mua rau, mùa hè nóng"})
+    names.write_text("=mơ\n", encoding="utf-8")
+    root = _tree(tmp_path, **{"a.txt": "Cây mo cau, mơ đẹp lắm"})
     assert [hit["tep"] for hit in scanner.scan(root, [], names)[0]] == ["a.txt"]
-    root2 = _tree(tmp_path / "x", **{"a.txt": "Tôi đi mua rau ở chợ"})
+    root2 = _tree(tmp_path / "x", **{"a.txt": "Cây mo cau ở vườn"})
     assert scanner.scan(root2, [], names)[0] == []
 
 

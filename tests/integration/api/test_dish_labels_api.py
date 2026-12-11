@@ -4,6 +4,7 @@ show. Covers the validation table, the text-conflict second look, the audit trai
 
 import uuid
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from tests.helpers.scenes import add_scene, add_source, quality
 from tests.integration.api.conftest import ApiEnv, ApiEnvBuilder
 from tests.integration.api.seeds import Draft, seed_draft, seed_render
 
+from vian_studio.api.errors import ApiError
 from vian_studio.api.routes import dish_labels as routes
 from vian_studio.domain.enums import FeedbackEffect, RenderStatus
 from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
@@ -28,6 +30,7 @@ CANH = "Canh chua cá lóc"
 MENU = [(KHO, ["cá kho làng Vũ Đại"]), (PHO, []), (BUN, []), (CANH, [])]
 BASE = "/api/dish-labels"
 RELABEL = FeedbackEffect.RELABEL
+AI_LABEL = "Cảnh do AI tạo"
 
 
 def _menu(env: ApiEnv) -> uuid.UUID:
@@ -688,6 +691,7 @@ def test_the_summary_agrees_with_the_list_filters(env: ApiEnv) -> None:
         "scenes_covered": 5,
         "scenes_total": 8,
         "orphaned_labels": 1,
+        "ai_clips": 0,
     }
     for status, key in (
         ("todo", "clips_todo"),
@@ -866,3 +870,123 @@ def test_the_summary_costs_a_constant_number_of_queries(env: ApiEnv) -> None:
     for index in range(10):
         _clip(env, (f"{PHO} số {index}", None, None))
     assert queries() == few
+
+
+# ---------------------------------------------------------------- a clip an AI made is never named
+
+AI_REFUSED = "Cảnh do AI tạo không gắn tên món được."
+
+
+def _make_ai(env: ApiEnv, source: uuid.UUID, origin: str = "flow") -> None:
+    with env.factory() as session:
+        row = session.get(SourceVideo, source)
+        assert row is not None
+        row.origin = origin
+        session.commit()
+
+
+def _refused(response: Any) -> None:
+    assert response.status_code == 422, response.text
+    assert response.json()["error"] == {"code": "source_not_real", "message": AI_REFUSED}
+
+
+def test_a_clip_an_ai_made_refuses_a_clip_label_and_stores_nothing(env: ApiEnv) -> None:
+    _menu(env)
+    source, _ = _clip(env)
+    _make_ai(env, source)
+
+    _refused(_put_clip(env, source, dishes=[KHO]))
+    _refused(_put_clip(env, source, no_dish=True))
+
+    assert _rows(env) == []
+    assert _audit(env, "dish_label.confirm") == []
+
+
+def test_a_scene_of_an_ai_clip_refuses_a_scene_label_and_stores_nothing(env: ApiEnv) -> None:
+    _menu(env)
+    source, scenes = _clip(env, (None, None))
+    _make_ai(env, source)
+
+    _refused(_put_scene(env, scenes[0], dishes=[PHO]))
+    _refused(_put_scene(env, scenes[1], no_dish=True))
+
+    assert _rows(env) == []
+    assert _audit(env, "dish_label.confirm") == []
+
+
+def test_a_batch_on_an_ai_clip_refuses_and_stores_no_scene(env: ApiEnv) -> None:
+    _menu(env)
+    source, scenes = _clip(env, (None, None))
+    _make_ai(env, source)
+    items = [{"scene_id": str(scene), "dishes": [KHO]} for scene in scenes]
+
+    _refused(_batch(env, source, items=items))
+
+    assert _rows(env) == []
+    assert _audit(env, "dish_label.confirm_scenes") == []
+
+
+def test_the_write_itself_refuses_an_ai_clip_below_the_route(env: ApiEnv) -> None:
+    _menu(env)
+    source, scenes = _clip(env)
+    _make_ai(env, source)
+    who = SimpleNamespace(display_name="chủ quán", user_id=uuid.uuid4())
+
+    with env.factory() as session:
+        menu = routes._menu(session)
+        with pytest.raises(ApiError) as clip_refused:
+            routes._store(session, who, menu, source=source, dishes=[KHO], overrode_text=False)
+        with pytest.raises(ApiError) as scene_refused:
+            routes._store(session, who, menu, scene=scenes[0], dishes=[KHO], overrode_text=False)
+        session.rollback()
+
+    assert clip_refused.value.status_code == 422 and clip_refused.value.code == "source_not_real"
+    assert scene_refused.value.status_code == 422 and scene_refused.value.code == "source_not_real"
+    assert _rows(env) == []
+
+
+def test_a_real_clip_beside_an_ai_clip_still_takes_its_label(env: ApiEnv) -> None:
+    _menu(env)
+    ai, _ = _clip(env)
+    real, real_scenes = _clip(env)
+    _make_ai(env, ai)
+
+    assert _put_clip(env, real, dishes=[KHO]).status_code == 200
+    assert _put_scene(env, real_scenes[0], dishes=[PHO]).status_code == 200
+    _refused(_put_clip(env, ai, dishes=[KHO]))
+
+    assert {row.source_video_id for row in _rows(env) if row.source_video_id} == {real}
+    assert len(_rows(env)) == 2
+
+
+def test_a_clip_an_ai_made_is_not_counted_in_the_progress(env: ApiEnv) -> None:
+    _menu(env)
+    real, _ = _clip(env, (None, None))
+    ai, _ = _clip(env, (None, None, None))
+    _make_ai(env, ai)
+
+    before = env.client.get(f"{BASE}/summary").json()
+    assert before["clips_total"] == 1 and before["clips_todo"] == 1
+    assert before["scenes_total"] == 2
+
+    assert _put_clip(env, real, dishes=[KHO]).status_code == 200
+    after = env.client.get(f"{BASE}/summary").json()
+    assert after["clips_total"] == 1 and after["clips_done"] == 1 and after["clips_todo"] == 0
+    assert after["scenes_covered"] == 2 and after["scenes_total"] == 2
+
+
+def test_an_ai_clip_is_never_listed_and_is_counted_apart(env: ApiEnv) -> None:
+    _menu(env)
+    real, _ = _clip(env)
+    ai, _ = _clip(env)
+    _make_ai(env, ai)
+
+    for status in ("all", "todo"):
+        listed = _clips(env, status=status)
+        assert [item["source_id"] for item in listed["items"]] == [str(real)]
+        assert listed["total"] == 1
+    summary = env.client.get(f"{BASE}/summary").json()
+    assert summary["clips_total"] == 1 and summary["ai_clips"] == 1
+    # the clip's own page still says where it comes from
+    assert _detail(env, ai)["clip"]["origin_label"] == AI_LABEL
+    assert _item(env, real)["origin"] is None and _item(env, real)["origin_label"] is None

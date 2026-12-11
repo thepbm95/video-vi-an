@@ -35,14 +35,14 @@ describe("MenuSection (nhập thực đơn, danh sách món)", () => {
 
   it("nói rõ đây là nhập và duyệt trong một bước và ghi tên người đang đăng nhập", async () => {
     render(<MenuSection reviewerName="Nhan vien A" />);
-    await screen.findByText("Bún chả Hà Nội");
+    await screen.findByText(/3 món/i);
     expect(screen.getByText(/nhập và duyệt trong một bước/i)).toBeInTheDocument();
     expect(screen.getByText(/nhan vien a/i)).toBeInTheDocument();
   });
 
   it("chưa chọn file hoặc file không phải JSON -> không gọi API", async () => {
     render(<MenuSection />);
-    await screen.findByText("Bún chả Hà Nội");
+    await screen.findByText(/3 món/i);
 
     fireEvent.click(screen.getByRole("button", { name: /nhập và duyệt thực đơn/i }));
     expect(await screen.findByText(/chọn tệp thực đơn/i)).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe("MenuSection (nhập thực đơn, danh sách món)", () => {
   it("bắt xác nhận trước khi gửi; hủy thì không gọi API; xác nhận thì gọi và tải lại danh sách", async () => {
     vi.mocked(api.importMenuFile).mockResolvedValue(snapshot);
     render(<MenuSection />);
-    await screen.findByText("Bún chả Hà Nội");
+    await screen.findByText(/3 món/i);
 
     const file = menuFile();
     pick(file);
@@ -83,7 +83,7 @@ describe("MenuSection (nhập thực đơn, danh sách món)", () => {
       Object.assign(new Error("Tệp thực đơn chưa được chủ quán duyệt"), { status: 409, code: "menu_refused" })
     );
     render(<MenuSection />);
-    await screen.findByText("Bún chả Hà Nội");
+    await screen.findByText(/3 món/i);
 
     pick(menuFile());
     fireEvent.click(screen.getByRole("button", { name: /nhập và duyệt thực đơn/i }));
@@ -95,7 +95,7 @@ describe("MenuSection (nhập thực đơn, danh sách món)", () => {
 
   it("danh sách món có ô tìm (không phân biệt dấu, tìm cả tên gọi khác)", async () => {
     render(<MenuSection />);
-    await screen.findByText("Bún chả Hà Nội");
+    await screen.findByText(/3 món/i);
     expect(screen.getByText(/3 món/i)).toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", { name: /tìm món/i });
@@ -117,4 +117,44 @@ describe("MenuSection (nhập thực đơn, danh sách món)", () => {
     expect(await screen.findByText(/chưa có thực đơn đã duyệt/i)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("mặc định thu gọn: chỉ hiện số món và nút mở, bấm mở thì thấy danh sách", async () => {
+    render(<MenuSection reviewerName="Nhan vien A" />);
+    await screen.findByText(/3 món/i);
+    expect(screen.queryByText("Bún chả Hà Nội")).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: /mở danh sách món/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText("Bún chả Hà Nội")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /thu gọn danh sách/i })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("khi mở danh sách, món được gom theo chữ cái đầu (B, N, P)", async () => {
+    render(<MenuSection />);
+    await screen.findByText(/3 món/i);
+    fireEvent.click(screen.getByRole("button", { name: /mở danh sách món/i }));
+
+    for (const letter of ["B", "N", "P"]) {
+      expect(screen.getByRole("heading", { name: letter })).toBeInTheDocument();
+    }
+  });
+
+  it("tìm món hiện kết quả ngay cả khi đang thu gọn, và xoá từ khoá thì thu gọn lại", async () => {
+    render(<MenuSection />);
+    await screen.findByText(/3 món/i);
+    const search = screen.getByRole("searchbox", { name: /tìm món/i });
+
+    fireEvent.change(search, { target: { value: "pho" } });
+    expect(screen.getByText("Phở cuốn")).toBeInTheDocument();
+    expect(screen.queryByText("Bún chả Hà Nội")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "P" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "B" })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.queryByText("Phở cuốn")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /mở danh sách món/i })).toBeInTheDocument();
+  });
+
 });

@@ -82,6 +82,49 @@ def test_without_saved_info_the_video_has_no_card_and_says_so(
     assert any(w.startswith("end_card_skipped") for w in artifact.warnings)
 
 
+def _make_last_scene_animated(env: Any, template: str) -> None:
+    """The scene of the last clip comes from an animated clip made from `template`."""
+    last = env.draft.timeline.tracks.video[-1].scene_id
+    with env.factory() as session:
+        scene = session.get(Scene, uuid.UUID(last))
+        assert scene is not None
+        source = scene.source_video
+        source.origin = "animated"
+        source.extracted_meta = {"animated": {"template": template, "seconds": 3}}
+        session.commit()
+
+
+def test_no_end_card_follows_an_address_card_that_is_already_the_last_clip(
+    settings: Settings, media_sources: list[Path]
+) -> None:
+    """K4 V3: the animated address card was followed by the plain end card, two address cards in a
+    row. The animated one is the last clip: no second card, and a mild warning says why."""
+    env = build_env(settings, media_sources, extra_scenes=1, edit=effects)
+    with env.factory() as session:
+        save_restaurant_info(session, INFO)
+        session.commit()
+    _make_last_scene_animated(env, "place_card")
+    artifact = env.service.render(env.timeline_id, RenderQuality.PREVIEW)
+    assert artifact.end_card_ms == 0
+    assert artifact.expected_duration_ms == env.draft.timeline.duration_ms
+    assert abs(artifact.duration_ms - env.draft.timeline.duration_ms) <= FRAME_MS + 1
+    assert [w for w in artifact.warnings if w.startswith("end_card_place_card")]
+    assert not any(w.startswith("end_card_skipped") for w in artifact.warnings)
+
+
+def test_the_end_card_still_follows_any_other_animated_card(
+    settings: Settings, media_sources: list[Path]
+) -> None:
+    env = build_env(settings, media_sources, extra_scenes=1, edit=effects)
+    with env.factory() as session:
+        save_restaurant_info(session, INFO)
+        session.commit()
+    _make_last_scene_animated(env, "dish_title")
+    artifact = env.service.render(env.timeline_id, RenderQuality.PREVIEW)
+    assert artifact.end_card_ms == END_CARD_MS
+    assert not any(w.startswith("end_card_place_card") for w in artifact.warnings)
+
+
 def test_info_too_long_for_the_card_skips_it_with_a_warning_not_an_error(
     settings: Settings, media_sources: list[Path]
 ) -> None:

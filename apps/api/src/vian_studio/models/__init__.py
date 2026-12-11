@@ -21,6 +21,7 @@ from vian_studio.models.content import (
 )
 from vian_studio.models.dish_label import DishLabel
 from vian_studio.models.feedback import FeedbackItem, FeedbackScene
+from vian_studio.models.feedback_event import FeedbackEvent
 from vian_studio.models.job import Job, ScheduleSlot
 from vian_studio.models.source import Embedding, Scene, SceneTag, SourceVideo
 
@@ -32,6 +33,7 @@ __all__ = [
     "Concept",
     "DishLabel",
     "Embedding",
+    "FeedbackEvent",
     "FeedbackItem",
     "FeedbackScene",
     "Job",

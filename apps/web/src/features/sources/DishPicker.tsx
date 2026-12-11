@@ -107,7 +107,7 @@ export default function DishPicker({
             disabled={disabled}
             aria-label={`Gỡ món ${dish}`}
             onClick={() => onChange(selected.filter((d) => d !== dish))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-600 text-white text-sm font-bold disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-600 text-white text-sm font-bold disabled:opacity-[0.48]"
           >
             {dish}
             <X className="w-3.5 h-3.5" aria-hidden="true" />

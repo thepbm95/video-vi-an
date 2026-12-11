@@ -39,6 +39,13 @@ class MediaInfo:
     video_codec: str
     audio_codec: str | None
     bit_rate: int | None
+    # The video stream's picture format and colour tags (ffprobe; None: not set or "unknown").
+    # The 3D layers read every clip as BT.709 limited (rendering/threejs/graph.py color_issue).
+    pix_fmt: str | None = None
+    color_range: str | None = None
+    color_space: str | None = None
+    color_transfer: str | None = None
+    color_primaries: str | None = None
 
     @property
     def is_vfr(self) -> bool:
@@ -84,6 +91,14 @@ def _int_or_none(value: Any) -> int | None:
         return None
 
 
+def _tag(stream: dict[str, Any], name: str) -> str | None:
+    """A text tag of `stream` (pix_fmt, color_*), None when absent or unknown."""
+    value = stream.get(name)
+    if not isinstance(value, str) or value.strip().lower() in ("", "unknown", "unspecified"):
+        return None
+    return value.strip()
+
+
 def _duration_ms(*candidates: Any) -> int:
     for raw in candidates:
         try:
@@ -126,6 +141,11 @@ def parse_probe_output(data: dict[str, Any], name: str) -> MediaInfo:
         video_codec=str(video.get("codec_name") or "unknown"),
         audio_codec=str(audio.get("codec_name")) if audio is not None else None,
         bit_rate=_int_or_none(fmt.get("bit_rate")),
+        pix_fmt=_tag(video, "pix_fmt"),
+        color_range=_tag(video, "color_range"),
+        color_space=_tag(video, "color_space"),
+        color_transfer=_tag(video, "color_transfer"),
+        color_primaries=_tag(video, "color_primaries"),
     )
 
 

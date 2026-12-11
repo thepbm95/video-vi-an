@@ -1,10 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { editorHref } from "@/features/editor/editorViews";
 import { getTimelineDetail, type JobOut, type RenderStatus } from "@/lib/api";
+import { featureFlags } from "@/lib/featureFlags";
 import { useUrlQuery } from "@/lib/useUrlQuery";
 import {
   createQueryParams,
+  editorTimelineOf,
   parseCreateQuery,
   reachableSteps,
   resolveStep,
@@ -20,13 +24,19 @@ import CreateReminders from "./CreateReminders";
 
 export default function CreateVideoView() {
   const { params, setQuery } = useUrlQuery();
+  const router = useRouter();
   const query = useMemo(() => parseCreateQuery(params), [params]);
+  // U13: a video opened by a link without a step belongs to the editor (③ and ④ moved there); a link with a step stays here.
+  const editorTimeline = editorTimelineOf(query, featureFlags.editorV3);
+  useEffect(() => {
+    if (editorTimeline) router.replace(editorHref(editorTimeline));
+  }, [editorTimeline, router]);
   const [statusFor, setStatusFor] = useState<{ id: string; status: RenderStatus | null } | null>(null);
 
   // A script opened by link (`/?timeline=<id>`) goes to ③ or ④ depending on whether it has a video.
   useEffect(() => {
     const id = query.timeline;
-    if (!id) return;
+    if (!id || editorTimeline) return;
     let cancelled = false;
     getTimelineDetail(id)
       .then((detail) => {
@@ -38,7 +48,7 @@ export default function CreateVideoView() {
     return () => {
       cancelled = true;
     };
-  }, [query.timeline]);
+  }, [query.timeline, editorTimeline]);
 
   const go = useCallback(
     (next: Partial<CreateQuery>, mode?: "push" | "replace") => setQuery(createQueryParams(next), mode),
@@ -79,7 +89,7 @@ export default function CreateVideoView() {
     [go, timelineId, renderJob]
   );
 
-  if (timelineId && !query.step && renderStatus === undefined) {
+  if (editorTimeline || (timelineId && !query.step && renderStatus === undefined)) {
     return <p className="p-8 text-center text-sm text-slate-400">Đang mở…</p>;
   }
 

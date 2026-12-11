@@ -36,9 +36,9 @@ Soft rules (shot length, share per source video) are `timeline_warnings`, not er
 import copy
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -53,14 +53,19 @@ from pydantic import (
 )
 
 from vian_studio.brand.evidence import EvidenceDecision
-from vian_studio.domain.enums import EvidenceStatus
+from vian_studio.domain.enums import EvidenceStatus, SourceOrigin
 from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
 from vian_studio.intelligence.text import tokens
 from vian_studio.planning.claims import find_dish_mentions
+from vian_studio.planning.display_text import find_banned_words, technical_codes
 from vian_studio.planning.effects import (
     LABEL_LAYOUTS,
+    LOOKS,
     MAX_HIGHLIGHT_CHARS,
     MAX_LABEL_CHARS,
+    MAX_STRONG_TRANSITIONS,
+    MOTIONS,
+    SOFT_TRANSITIONS,
     SPOTLIGHT_WINDOW_MS,
     Layout,
     Look,
@@ -71,16 +76,26 @@ from vian_studio.planning.effects import (
     reading_ms,
 )
 from vian_studio.planning.formats import (
+    ACCENT_IDS,
+    AI_LOOK_IDS,
+    FONT_PACK_IDS,
     FORMAT_KEYS,
+    LOOK_IDS,
+    AccentId,
+    EffectSlot,
+    FontPackId,
     FormatKey,
+    LookId,
     TextPosition,
     Transition,
     VideoFormat,
     effective_position,
+    get_format,
     match_steps,
     resolve_format,
     sequence_text,
 )
+from vian_studio.planning.scripting import SCRIPTING_FROM_KEY, SCRIPTING_JOB_KEY
 
 SCHEMA_VERSION = "1.0"
 Pillar = Literal["food_craving", "brand_story"]
@@ -148,11 +163,81 @@ QUOTE_MARKS = ('"', "“", "”", "«", "»")
 # ---------------------------------------------------------------------- validation context
 
 
+ANIMATED_MIN_MS = 2_000  # shortest readable length for an origin='animated' clip
+ANIMATED_MS_PER_WORD = 300
+
+
+def _seconds_label(ms: int) -> str:
+    return f"{ms / 1000:g}".replace(".", ",")
+
+
+def animated_card_words(
+    extracted_meta: Mapping[str, Any] | None = None,
+    ocr_text: str | None = None,
+) -> int:
+    """Word count of the text actually drawn on an animated card, or 0 when unknown."""
+    meta = extracted_meta or {}
+    lines = meta.get("animated_lines")
+    if isinstance(lines, Sequence) and not isinstance(lines, (str, bytes)):
+        return sum(len(str(line).split()) for line in lines)
+    animated = meta.get("animated")
+    if isinstance(animated, Mapping):
+        inner = animated.get("lines")
+        if isinstance(inner, Sequence) and not isinstance(inner, (str, bytes)):
+            texts = [
+                str(item["text"]) if isinstance(item, Mapping) and "text" in item else str(item)
+                for item in inner
+            ]
+            return sum(len(t.split()) for t in texts)
+        if animated.get("template") in ("logo3d", "dish_carousel"):
+            return 0
+    if ocr_text and ocr_text.strip():
+        return len(ocr_text.split())
+    if isinstance(animated, Mapping) and animated.get("dish"):
+        return len(str(animated["dish"]).split())
+    return 0
+
+
+def animated_min_duration_ms(
+    real_duration_ms: int,
+    *,
+    extracted_meta: Mapping[str, Any] | None = None,
+    ocr_text: str | None = None,
+) -> int:
+    """Minimum clip duration (ms) for an origin='animated' clip:
+    max(2000 ms, 300 ms * words on the card), never exceeding the clip's real duration."""
+    words = animated_card_words(extracted_meta, ocr_text)
+    needed = max(ANIMATED_MIN_MS, ANIMATED_MS_PER_WORD * words)
+    return max(0, min(real_duration_ms, needed))
+
+
+def animated_scene_min_ms(
+    origin: str | None,
+    start_ms: int,
+    end_ms: int,
+    *,
+    source_duration_ms: int | None = None,
+    extracted_meta: Mapping[str, Any] | None = None,
+    ocr_text: str | None = None,
+) -> int | None:
+    """Minimum clip duration (ms) when `origin == 'animated'`, else None."""
+    if origin != SourceOrigin.ANIMATED.value:
+        return None
+    scene_len = max(0, end_ms - start_ms)
+    real_ms = min(scene_len, source_duration_ms) if source_duration_ms is not None else scene_len
+    return animated_min_duration_ms(
+        real_ms,
+        extracted_meta=extracted_meta,
+        ocr_text=ocr_text,
+    )
+
+
 @dataclass(frozen=True)
 class SceneBounds:
     start_ms: int
     end_ms: int
     source_video_id: str
+    animated_min_ms: int | None = None
 
 
 DishChecker = Callable[["Claim"], EvidenceDecision]
@@ -283,6 +368,12 @@ class Claim(_Model):
 # ---------------------------------------------------------------------- timeline (Spec §10)
 
 
+# Where an overlay or an effect sits (phase B, task X1): the centre as a share of the frame, a scale
+# and a turn. Limits are one constant each, so widening the turn later is a one-line change.
+PLACEMENT_MIN_SCALE = 0.5
+PLACEMENT_MAX_SCALE = 2.0
+PLACEMENT_MAX_ROTATION = 30.0  # degrees either way
+
 _CLIP_DEFAULTS: dict[str, Any] = {
     "motion": "none",
     "look": "none",
@@ -295,10 +386,31 @@ _CLIP_DEFAULTS: dict[str, Any] = {
     "steam": False,
     "glass_tag": False,
     "tick": None,
+    "placements": None,
+    "steam_open_ms": None,
+    "annotations": None,
+    "transition_3d": None,
+    "overlay_3d": None,
 }
 _PANEL_DEFAULTS: dict[str, Any] = {"label": None}
-_OVERLAY_DEFAULTS: dict[str, Any] = {"animation": "none", "highlight_text": None}
-_TIMELINE_DEFAULTS: dict[str, Any] = {"end_card": None}
+_OVERLAY_DEFAULTS: dict[str, Any] = {
+    "animation": "none",
+    "highlight_text": None,
+    "placement": None,
+    "look": None,
+    "accent": None,
+    "origin": None,
+}
+_ANNOTATION_DEFAULTS: dict[str, Any] = {
+    "aspect": 1.0,
+    "text_ref": None,
+    "target": None,
+    "draw_on": True,
+    "start_ms": None,
+    "end_ms": None,
+    "color": None,
+}
+_TIMELINE_DEFAULTS: dict[str, Any] = {"end_card": None, "font_pack": None, "checklist_at": None}
 
 
 def _compact(data: Any, defaults: Mapping[str, Any]) -> Any:
@@ -330,6 +442,16 @@ def _check_inside_scene(
         )
 
 
+class Placement(_Model):
+    """Where something is drawn: its centre (0-1 of the frame width and height), its scale and its
+    turn in degrees. Set by staff in the editor or by code, never asked of the LLM."""
+
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    scale: float = Field(default=1.0, ge=PLACEMENT_MIN_SCALE, le=PLACEMENT_MAX_SCALE)
+    rotation: float = Field(default=0.0, ge=-PLACEMENT_MAX_ROTATION, le=PLACEMENT_MAX_ROTATION)
+
+
 class Focus(_Model):
     """Where a spotlight keeps the light: 0-1 of the frame width/height."""
 
@@ -358,6 +480,54 @@ class Panel(_Model):
     @model_serializer(mode="wrap")
     def _dump(self, handler: SerializerFunctionWrapHandler) -> Any:
         return _compact(handler(self), _PANEL_DEFAULTS)
+
+
+# The approved 3D (Three.js) effects a clip may carry, by their studio ids
+# (rendering/threejs/effects.py). Code only: put there when the owner takes a 3D suggestion on an
+# approved script; drawn only with `render_threejs` on (rendering/threejs/graph.py).
+Transition3d = Literal["shatter", "curl", "particles", "ink-bleed", "swirl"]
+Overlay3d = Literal["logo3d", "carousel", "sparks2", "steam3"]
+
+
+# Hand-drawn marks over the picture (phase B, task T11g): a ring round the dish or an arrow to it.
+ANNOTATION_KINDS = ("ring", "arrow")
+MAX_ANNOTATIONS = 2  # per clip
+ANNOTATION_MIN_ASPECT = 0.5
+ANNOTATION_MAX_ASPECT = 2.0
+
+
+class Annotation(_Model):
+    """A ring or an arrow drawn over a clip by code (rendering/annotations.py), by staff in the
+    editor, never asked of the LLM. A ring is an ellipse of width = height x `aspect` centred at
+    `placement` (its scale and turn apply); an arrow runs from the edge of the text box `text_ref`
+    to `target` (both then needed) or, without a text, points down from `placement`, turned by
+    its rotation. `start_ms` and `end_ms` are on the clip's own clock (None = the whole clip)."""
+
+    kind: Literal["ring", "arrow"]
+    placement: Placement
+    aspect: float = Field(default=1.0, ge=ANNOTATION_MIN_ASPECT, le=ANNOTATION_MAX_ASPECT)
+    text_ref: int | None = Field(default=None, ge=0)  # index in tracks.text
+    target: Focus | None = None
+    draw_on: bool = True  # the stroke is drawn over time (False: it fades in whole)
+    start_ms: int | None = Field(default=None, ge=0)
+    end_ms: int | None = Field(default=None, gt=0)
+    color: AccentId | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        problems: list[str] = []
+        if self.start_ms is not None and self.end_ms is not None and self.end_ms <= self.start_ms:
+            problems.append("annotation end_ms must be greater than start_ms")
+        if self.kind == "ring" and (self.text_ref is not None or self.target is not None):
+            problems.append("text_ref and target are only used with kind 'arrow'")
+        if self.text_ref is not None and self.target is None:
+            problems.append("an arrow that starts at a text needs a target")
+        _raise(problems)
+        return self
+
+    @model_serializer(mode="wrap")
+    def _dump(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _compact(handler(self), _ANNOTATION_DEFAULTS)
 
 
 # motions a focus aims
@@ -393,6 +563,39 @@ class VideoClip(_Model):
     # Code only (planning/effects.py apply_checklist): the line of the video's dish checklist that
     # is ticked when this clip's dish comes on (1 = the first dish listed); the LLM is never asked.
     tick: int | None = Field(default=None, ge=1, le=9, json_schema_extra={"code_only": True})
+    # Code only (editor): where each movable effect of this clip sits; a slot that is missing stays
+    # where the renderer puts it. An empty dict is the same as None.
+    placements: dict[EffectSlot, Placement] | None = Field(
+        default=None, json_schema_extra={"code_only": True}
+    )
+    # Code only (editor): when the lid comes off the pot, in ms from the start of THIS clip (not of
+    # the source). Steam is drawn after it (rendering/overlays.py); a scene with a pot or wok has no
+    # steam without it (planning/steam_lid.py). None = no moment given, steam as before.
+    steam_open_ms: int | None = Field(default=None, ge=0, json_schema_extra={"code_only": True})
+
+    # Code only (editor, rendering/annotations.py): rings and arrows drawn over this clip. An empty
+    # list is the same as None.
+    annotations: list[Annotation] | None = Field(
+        default=None, max_length=MAX_ANNOTATIONS, json_schema_extra={"code_only": True}
+    )
+
+    # Code only: a 3D scene transition into the NEXT clip, drawn instead of `transition_out` (on
+    # the last clip it is not drawn), and a 3D overlay on this clip. With `render_threejs` off, or
+    # where one does not fit, the clip renders as without them.
+    transition_3d: Transition3d | None = Field(default=None, json_schema_extra={"code_only": True})
+    overlay_3d: Overlay3d | None = Field(default=None, json_schema_extra={"code_only": True})
+
+    @field_validator("placements")
+    @classmethod
+    def _no_empty_placements(
+        cls, value: dict[EffectSlot, Placement] | None
+    ) -> dict[EffectSlot, Placement] | None:
+        return value or None
+
+    @field_validator("annotations")
+    @classmethod
+    def _no_empty_annotations(cls, value: list[Annotation] | None) -> list[Annotation] | None:
+        return value or None
 
     @property
     def duration_ms(self) -> int:
@@ -431,8 +634,10 @@ class VideoClip(_Model):
                 f"label of scene '{self.scene_id}' is only used with layout split2/split3; "
                 "remove the label"
             )
-        if self.layout not in LABEL_LAYOUTS and self.layout != "single" and (
-            self.label is not None or any(panel.label is not None for panel in self.panels)
+        if (
+            self.layout not in LABEL_LAYOUTS
+            and self.layout != "single"
+            and (self.label is not None or any(panel.label is not None for panel in self.panels))
         ):
             problems.append(
                 f"labels are only used with layout split2/split3 (scene '{self.scene_id}' "
@@ -443,6 +648,20 @@ class VideoClip(_Model):
                 f"motion is only used on one-panel clips (scene '{self.scene_id}' uses layout "
                 f"'{self.layout}'); set motion to 'none'"
             )
+        for number, annotation in enumerate(self.annotations or []):
+            if self.layout != "single":
+                problems.append(
+                    f"annotations are only drawn on one-panel clips (scene '{self.scene_id}' "
+                    f"uses layout '{self.layout}'); remove them"
+                )
+                break
+            if (annotation.end_ms or 0) > self.duration_ms or (
+                annotation.start_ms or 0
+            ) >= self.duration_ms:
+                problems.append(
+                    f"annotation {number} of scene '{self.scene_id}' lies outside the clip "
+                    f"(0-{self.duration_ms} ms)"
+                )
         _raise(problems)
         return self
 
@@ -461,6 +680,16 @@ class TextOverlay(_Model):
     animation: TextAnimation = "none"
     # The phrase a `highlight` colours: a part of `text`.
     highlight_text: str | None = Field(default=None, min_length=1, max_length=MAX_HIGHLIGHT_CHARS)
+    # Code only (editor, text looks): where the text sits, which look it is drawn in and its accent
+    # colour. All None = the style default, drawn as before. `style` is the role, so no name clash.
+    placement: Placement | None = Field(default=None, json_schema_extra={"code_only": True})
+    look: LookId | None = Field(default=None, json_schema_extra={"code_only": True})
+    accent: AccentId | None = Field(default=None, json_schema_extra={"code_only": True})
+    # Code only: who wrote the text. None = the AI; 'user' = a person typed or moved it in the
+    # editor (it may then use the second costly look of a video, look_motion.capped_overlays).
+    origin: Literal["ai", "user"] | None = Field(
+        default=None, json_schema_extra={"code_only": True}
+    )
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -548,6 +777,10 @@ class Timeline(_Model):
     # True: a 2.5 s end card with the saved restaurant info follows the script; None: the
     # format's default (filled in when the draft is stored, planning/service.py).
     end_card: bool | None = None
+    # Code only (editor): the font pack of the video's text and where the dish checklist sits;
+    # None = the house font and the checklist's own corner.
+    font_pack: FontPackId | None = Field(default=None, json_schema_extra={"code_only": True})
+    checklist_at: Placement | None = Field(default=None, json_schema_extra={"code_only": True})
 
     @property
     def scene_ids(self) -> list[str]:
@@ -641,6 +874,12 @@ class Timeline(_Model):
                 if panel.scene_id in seen:
                     problems.append(f"scene '{panel.scene_id}' is used more than once")
                 seen.add(panel.scene_id)
+            for annotation in clip.annotations or []:
+                if annotation.text_ref is not None and annotation.text_ref >= len(self.tracks.text):
+                    problems.append(
+                        f"annotation of clip {index} points at text {annotation.text_ref} but the "
+                        f"video has {len(self.tracks.text)} texts"
+                    )
         return problems
 
     def _audio_problems(self, ctx: PlanningContext, total: int) -> list[str]:
@@ -845,6 +1084,7 @@ class TimelineDraft(_Model):
             problems += _formula_problems(pillar, roles)
         else:
             problems += self._format_problems(fmt, ctx)
+        problems += self._animated_duration_problems(ctx)
         if fmt is not None:
             problems += [
                 f"transition '{clip.transition_out}' after scene '{clip.scene_id}' is not used "
@@ -876,14 +1116,22 @@ class TimelineDraft(_Model):
             if not low <= clips[role] <= high:
                 problems.append(f"{fmt.key} needs {low}-{high} '{role}' clips; got {clips[role]}")
         shortest, longest = fmt.shot_ms
-        problems += [
-            f"shot of scene '{clip.scene_id}' lasts {clip.duration_ms} ms; {fmt.key} shots last "
-            f"{shortest}-{longest} ms"
-            for clip in timeline.tracks.video
-            if not shortest <= clip.duration_ms <= longest
-        ]
+        anim_extra = 0
+        for clip in timeline.tracks.video:
+            bounds = ctx.scenes.get(clip.scene_id) if ctx is not None else None
+            anim_min = bounds.animated_min_ms if bounds is not None else None
+            if anim_min is not None:
+                # Format max shot length never clamps an animated card below its reading floor.
+                anim_extra += max(0, anim_min - longest)
+                continue
+            if not shortest <= clip.duration_ms <= longest:
+                problems.append(
+                    f"shot of scene '{clip.scene_id}' lasts {clip.duration_ms} ms; {fmt.key} "
+                    f"shots last {shortest}-{longest} ms"
+                )
         first, last = fmt.duration_ms
-        if not first <= timeline.target_duration_ms <= last:
+        max_total = min(MAX_TARGET_DURATION_MS, last + anim_extra)
+        if not first <= timeline.target_duration_ms <= max_total:
             problems.append(
                 f"{fmt.key} lasts {first}-{last} ms; the clips last {timeline.duration_ms} ms"
             )
@@ -891,6 +1139,20 @@ class TimelineDraft(_Model):
         if fmt.min_dishes:
             problems += self._dish_items(fmt, ctx.menu_terms if ctx is not None else {})
         return problems
+
+    def _animated_duration_problems(self, ctx: PlanningContext | None) -> list[str]:
+        if ctx is None:
+            return []
+        found: list[str] = []
+        for clip in self.timeline.tracks.video:
+            bounds = ctx.scenes.get(clip.scene_id)
+            if bounds is not None and bounds.animated_min_ms is not None:
+                if clip.duration_ms < bounds.animated_min_ms:
+                    found.append(
+                        f"animated clip of scene '{clip.scene_id}' lasts {clip.duration_ms} ms "
+                        f"(needs at least {bounds.animated_min_ms} ms to read)"
+                    )
+        return found
 
     def _dish_items(self, fmt: VideoFormat, terms: Mapping[str, str]) -> list[str]:
         """top3: every item beat shows a dish named by a (non-flagged) dish_name claim."""
@@ -925,6 +1187,7 @@ class TimelineDraft(_Model):
         total = self.timeline.duration_ms
         clip_ids = [clip.scene_id for clip in self.timeline.tracks.video]
         covered: set[str] = set()
+        outside = False
         previous_end = 0
         for index, beat in enumerate(self.beats):
             if beat.end_ms <= beat.start_ms:
@@ -938,6 +1201,7 @@ class TimelineDraft(_Model):
             previous_end = beat.end_ms
             for scene_id in beat.scene_ids:
                 if scene_id not in clip_ids:
+                    outside = True
                     problems.append(
                         f"beat {index} ({beat.role}) references scene '{scene_id}' that is not a "
                         "clip of the timeline"
@@ -948,6 +1212,11 @@ class TimelineDraft(_Model):
         for scene_id in clip_ids:
             if scene_id not in covered:
                 problems.append(f"clip scene '{scene_id}' belongs to no beat")
+        if outside:  # the repair needs the ids it may use (every provider gets this line)
+            valid = list(dict.fromkeys(clip_ids))
+            problems.append(
+                "valid scene_ids (the clips of the timeline, in order): " + ", ".join(valid)
+            )
         return problems
 
 
@@ -958,12 +1227,37 @@ def timeline_warnings(timeline: Timeline, ctx: PlanningContext) -> list[str]:
     fmt = resolve_format(ctx.video_format, timeline.pillar)
     if fmt is None or fmt.legacy:
         low, high = fmt.shot_ms if fmt is not None else (SHOT_MIN_MS, SHOT_MAX_MS)
-        for clip in timeline.tracks.video:
-            if not low <= clip.duration_ms <= high:
+        for index, clip in enumerate(timeline.tracks.video):
+            bounds = ctx.scenes.get(clip.scene_id)
+            anim_min = bounds.animated_min_ms if bounds is not None else None
+            if anim_min is not None and clip.duration_ms > high:
+                name = fmt.name if fmt is not None else "mặc định"
+                warnings.append(
+                    f"AI lưu ý: thẻ cần ít nhất {_seconds_label(anim_min)} s để đọc kịp "
+                    f"(cảnh {index + 1}, dài hơn nhịp {_seconds_label(high)} s của kiểu {name})."
+                )
+            elif not low <= clip.duration_ms <= high:
                 warnings.append(
                     f"shot of scene '{clip.scene_id}' lasts {clip.duration_ms} ms (usual "
                     f"{low}-{high} ms)"
                 )
+    else:
+        _, high = fmt.shot_ms
+        for index, clip in enumerate(timeline.tracks.video):
+            bounds = ctx.scenes.get(clip.scene_id)
+            anim_min = bounds.animated_min_ms if bounds is not None else None
+            if anim_min is not None and clip.duration_ms > high:
+                warnings.append(
+                    f"AI lưu ý: thẻ cần ít nhất {_seconds_label(anim_min)} s để đọc kịp "
+                    f"(cảnh {index + 1}, dài hơn nhịp {_seconds_label(high)} s của kiểu "
+                    f"{fmt.name})."
+                )
+        if timeline.duration_ms > fmt.duration_ms[1]:
+            warnings.append(
+                f"AI lưu ý: tổng thời lượng {_seconds_label(timeline.duration_ms)} s vượt khung "
+                f"{_seconds_label(fmt.duration_ms[1])} s của kiểu {fmt.name} để giữ đủ thời gian "
+                "đọc thẻ hoạt hoạ."
+            )
     available = {bounds.source_video_id for bounds in ctx.scenes.values()}
     total = timeline.duration_ms
     if fmt is not None and fmt.legacy and total > LEGACY_SOFT_MAX_MS:
@@ -1203,6 +1497,461 @@ def salvage_concepts(data: Any, ctx: PlanningContext) -> SalvagedConcepts | None
             continue
         kept.append(draft)
     return SalvagedConcepts(kept, dropped) if kept else None
+
+
+# ---------------------------------------------------------------------- storyboard (phase B, T10)
+
+# The keys a stored idea (`Concept.data`) may carry besides the `ConceptDraft` fields.
+# `ConceptDraft` forbids unknown fields, so every reader that rebuilds a draft from
+# `Concept.data` goes through `split_concept_data`: a key added here can then never break
+# "script" or "redo" with "ý tưởng thiếu dữ liệu".
+SCOPE_KEY = "_scope"  # the clip source the idea was planned in (planning/service.py DraftScope)
+CONCEPT_EXTRA_KEYS: tuple[str, ...] = (
+    "visual_plan",
+    "storyboard",
+    "storyboard_review",
+    "storyboard_approved",
+    "coverage",
+    "origin",
+    "idea",
+    "flow_jobs",
+)
+
+
+def split_concept_data(
+    data: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """`Concept.data` as (the payload of a `ConceptDraft`, the extra keys). Neither is the input
+    object: the caller may change them. A key nobody knows stays in the payload, so a broken idea
+    is still refused by `ConceptDraft`."""
+    # SCRIPTING_FROM_KEY is set only while an idea is SCRIPTING (planning/scripting.py).
+    extras_keys = {SCOPE_KEY, *CONCEPT_EXTRA_KEYS, SCRIPTING_FROM_KEY, SCRIPTING_JOB_KEY}
+    payload = {key: value for key, value in (data or {}).items() if key not in extras_keys}
+    extras = {key: value for key, value in (data or {}).items() if key in extras_keys}
+    return payload, extras
+
+
+# Staff's review of the storyboard and their approval: they belong to ONE board, so a new board
+# (a revision) starts without them.
+REVIEW_KEYS: tuple[str, ...] = ("storyboard_review", "storyboard_approved")
+
+
+def storyboard_revision(extras: Mapping[str, Any]) -> dict[str, Any] | None:
+    """What the model is told when staff send a storyboard back: the old board, a mark for each
+    reviewed shot (with its scene, so the model never has to count) and the general note.
+    None when there is no board or nothing to change (only "Hợp" marks and no note)."""
+    board = extras.get("storyboard")
+    review = extras.get("storyboard_review")
+    if not isinstance(board, Mapping) or not isinstance(review, Mapping):
+        return None
+    shots = board.get("shots")
+    shots = shots if isinstance(shots, list) else []
+    marks: list[dict[str, Any]] = []
+    for item in review.get("shots") or []:
+        index = item.get("index") if isinstance(item, Mapping) else None
+        if not isinstance(index, int) or not 0 <= index < len(shots):
+            continue
+        mark: dict[str, Any] = {
+            "index": index,
+            "scene_id": shots[index].get("scene_id"),
+            "verdict": item.get("verdict"),
+        }
+        if item.get("reason_codes"):
+            mark["reasons"] = list(item["reason_codes"])
+        if item.get("note"):
+            mark["note"] = item["note"]
+        marks.append({k: v for k, v in mark.items() if v is not None})
+    note = review.get("note")
+    if not note and not any(mark.get("verdict") == "doi" for mark in marks):
+        return None
+    previous = {k: v for k, v in board.items() if k != "trimmed"}
+    return {"previous": previous, "shots": marks, **({"note": note} if note else {})}
+
+
+MAX_STORYBOARD_SHOTS = 12
+MAX_STRONG_STORYBOARD_TRANSITIONS = MAX_STRONG_TRANSITIONS
+MIN_SHOT_MS = 300  # the shortest shot of any format (fast_montage: 400 ms)
+MAX_SHOT_MS = 15_000
+TRANSITION_IDS: tuple[str, ...] = get_args(Transition)
+ShotSource = Literal["library", "pending"]
+# The 3D (Three.js) codes the owner approved. They are suggestions only: a shot's look, effect and
+# transition take plain FFmpeg values, so a 3D code there is cut and written down.
+THREEJS_TRANSITIONS: tuple[str, ...] = ("shatter", "curl", "particles", "InkBleed", "Swirl")
+THREEJS_OVERLAYS: tuple[str, ...] = ("logo3d", "carousel", "sparks2", "steam3")
+THREEJS_CODES: tuple[str, ...] = (*THREEJS_TRANSITIONS, *THREEJS_OVERLAYS)
+_THREEJS_BY_LOWER = {code.lower(): code for code in THREEJS_CODES}
+MAX_SHOT_SUGGESTIONS = 3
+SuggestionKind = Literal["threejs", "flow"]
+TrimNote = Annotated[str, Field(min_length=1, max_length=160)]
+
+
+def _staff_text_problem(name: str, text: str | None) -> str | None:
+    """Why staff may not read `text` as it is (a banned word or a technical identifier), or None."""
+    if not text:
+        return None
+    found = [*find_banned_words(text), *technical_codes(text)]
+    if found:
+        return f"{name} has words staff must not read: {', '.join(found)}"
+    return None
+
+
+class VisualPlan(_Model):
+    """The look the whole video shares, chosen once: a font pack, a text look and an accent colour.
+    A part left out is the house default."""
+
+    font_pack: FontPackId | None = None
+    text_look: LookId | None = None
+    accent: AccentId | None = None
+
+
+class ShotSuggestion(_Model):
+    """An idea for a shot that needs the owner's yes: a 3D effect (a code of THREEJS_CODES) or a
+    new Flow scene (a short description; it costs a Flow turn). It is never part of the effects
+    and never used until the owner takes it: `used` is set by code."""
+
+    kind: SuggestionKind
+    value: str = Field(min_length=1, max_length=160)
+    reason: str = Field(min_length=1, max_length=200)
+    used: bool = Field(default=False, json_schema_extra={"code_only": True})
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        problems: list[str] = []
+        if self.kind == "threejs" and self.value not in THREEJS_CODES:
+            problems.append(f"unknown 3D code '{self.value}'")
+        if self.kind == "flow":
+            problem = _staff_text_problem("value", self.value)
+            if problem:
+                problems.append(problem)
+        problem = _staff_text_problem("reason", self.reason)
+        if problem:
+            problems.append(problem)
+        _raise(problems)
+        return self
+
+
+class Shot(_Model):
+    """One shot of the storyboard: what is shown (a library scene, or a placeholder for one the
+    library lacks), the text on screen and the effects, all in words staff can read."""
+
+    role: BeatRole
+    # A library shot names its scene (and the keyframe shown for it); a pending shot has neither.
+    scene_id: str | None = Field(default=None, min_length=1, max_length=64)
+    keyframe_n: int | None = Field(default=None, ge=0, le=99)
+    content: str = Field(min_length=1, max_length=300)
+    on_screen_text: str | None = Field(default=None, min_length=1, max_length=120)
+    look: Look | None = None  # the colour look of the clip
+    effect: Motion | None = None  # the motion of the clip
+    transition: Transition | None = None  # into the next shot
+    duration_ms: int = Field(ge=MIN_SHOT_MS, le=MAX_SHOT_MS)
+    source: ShotSource = "library"
+    # 3D and Flow ideas, apart from look/effect/transition (those are plain FFmpeg values).
+    suggestions: list[ShotSuggestion] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        problems: list[str] = []
+        if self.source == "library" and self.scene_id is None:
+            problems.append("a library shot needs a scene_id")
+        if self.source == "pending" and self.scene_id is not None:
+            problems.append("a pending shot has no scene_id (no scene is there yet)")
+        if self.keyframe_n is not None and self.scene_id is None:
+            problems.append("keyframe_n needs a scene_id")
+        for name in ("content", "on_screen_text"):
+            problem = _staff_text_problem(name, getattr(self, name))
+            if problem:
+                problems.append(problem)
+        _raise(problems)
+        return self
+
+
+def _note_value(value: Any) -> str:
+    return str(value)[:40]
+
+
+class StoryboardDraft(_Model):
+    """The storyboard of an idea: up to MAX_STORYBOARD_SHOTS shots in order plus the shared look.
+
+    A `look`, `effect` or `transition` outside the allow-list (and the format's, when the context
+    names one) is cut to None and written down in `trimmed`, never an error: a storyboard is a
+    plan, and the timeline step decides again. Strong transitions beyond
+    MAX_STRONG_STORYBOARD_TRANSITIONS become gentle in time order, as in
+    `effects.apply_house_rules`. `trimmed` is set by code."""
+
+    summary: str = Field(min_length=1, max_length=400)
+    visual_plan: VisualPlan | None = None
+    shots: list[Shot] = Field(min_length=1, max_length=MAX_STORYBOARD_SHOTS)
+    trimmed: list[TrimNote] = Field(
+        default_factory=list, max_length=64, json_schema_extra={"code_only": True}
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _cut_unknown_values(cls, data: Any, info: ValidationInfo) -> Any:
+        if not isinstance(data, Mapping):
+            return data
+        ctx = _context(info)
+        fmt = get_format(ctx.video_format) if ctx is not None else None
+        prior = data.get("trimmed")
+        notes: list[str] = (
+            [n for n in prior if isinstance(n, str)] if isinstance(prior, list) else []
+        )
+        out = dict(data)
+        shots = data.get("shots")
+        if isinstance(shots, list):
+            cut = [
+                _cut_shot(index, item, fmt, notes) if isinstance(item, Mapping) else item
+                for index, item in enumerate(shots)
+            ]
+            _soften_strong_transitions(cut, fmt, notes)
+            out["shots"] = cut
+        plan = data.get("visual_plan")
+        if isinstance(plan, Mapping):
+            out["visual_plan"] = _cut_plan(plan, notes, offered_only=ctx is not None)
+        if notes:
+            out["trimmed"] = notes
+        return out
+
+    @model_validator(mode="after")
+    def _checked(self, info: ValidationInfo) -> Self:
+        problems: list[str] = []
+        ctx = _context(info)
+        seen: set[str] = set()
+        for shot in self.shots:
+            scene_id = shot.scene_id
+            if scene_id is None:
+                continue
+            if ctx is not None and ctx.scenes and scene_id not in ctx.scenes:
+                problems.append(
+                    f"unknown scene_id '{scene_id}': use only scene ids from the shortlist"
+                )
+            bounds = ctx.scenes.get(scene_id) if ctx is not None else None
+            if (
+                bounds is not None
+                and bounds.animated_min_ms is not None
+                and shot.duration_ms < bounds.animated_min_ms
+            ):
+                problems.append(
+                    f"animated clip of scene '{scene_id}' lasts {shot.duration_ms} ms "
+                    f"(needs at least {bounds.animated_min_ms} ms to read)"
+                )
+            if scene_id in seen:
+                problems.append(f"scene '{scene_id}' is used twice; a scene is one shot")
+            seen.add(scene_id)
+        problem = _staff_text_problem("summary", self.summary)
+        if problem:
+            problems.append(problem)
+        total = sum(shot.duration_ms for shot in self.shots)
+        if total < MIN_TARGET_DURATION_MS:
+            problems.append(
+                f"the shots add up to {total} ms; at least {MIN_TARGET_DURATION_MS} ms in all"
+            )
+        _raise(problems)
+        return self
+
+    def to_data(self) -> dict[str, Any]:
+        """The compact JSON stored in `Concept.data["storyboard"]`: empty values are left out."""
+        stored = self.model_dump(mode="json", exclude_none=True)
+        if not stored.get("trimmed"):
+            stored.pop("trimmed", None)
+        for shot in stored["shots"]:
+            if not shot.get("suggestions"):
+                shot.pop("suggestions", None)
+                continue
+            for item in shot["suggestions"]:
+                if not item.get("used"):
+                    item.pop("used", None)
+        return stored
+
+
+def _cut_shot(
+    index: int, item: Mapping[str, Any], fmt: VideoFormat | None, notes: list[str]
+) -> dict[str, Any]:
+    shot = dict(item)
+    _cut_suggestions(index, shot, notes)
+    for key, known, allowed in (
+        ("look", LOOKS, fmt.looks if fmt is not None else None),
+        ("effect", MOTIONS, fmt.motions if fmt is not None else None),
+        ("transition", TRANSITION_IDS, fmt.transitions if fmt is not None else None),
+    ):
+        value = shot.get(key)
+        if value is None or value == "" or value == "none":
+            shot[key] = None
+        elif isinstance(value, str) and value.lower() in _THREEJS_BY_LOWER:
+            shot[key] = None
+            notes.append(f"{key}_threejs:shot_{index}:{_note_value(value)}")
+        elif value not in known:
+            shot[key] = None
+            notes.append(f"{key}_unknown:shot_{index}:{_note_value(value)}")
+        elif allowed is not None and value not in allowed:
+            shot[key] = None
+            notes.append(f"{key}_not_in_format:shot_{index}:{_note_value(value)}")
+    return shot
+
+
+def _cut_suggestions(index: int, shot: dict[str, Any], notes: list[str]) -> None:
+    """Drop a 3D suggestion whose code is not an approved one (a code in another case is read as
+    the approved one) and keep at most MAX_SHOT_SUGGESTIONS, writing both down."""
+    items = shot.get("suggestions")
+    if not isinstance(items, list):
+        return
+    kept: list[Any] = []
+    for item in items:
+        if isinstance(item, Mapping) and item.get("kind") == "threejs":
+            value = item.get("value")
+            code = _THREEJS_BY_LOWER.get(value.lower()) if isinstance(value, str) else None
+            if code is None:
+                notes.append(f"suggestion_unknown:shot_{index}:{_note_value(value)}")
+                continue
+            item = {**item, "value": code}
+        kept.append(item)
+    if len(kept) > MAX_SHOT_SUGGESTIONS:
+        kept = kept[:MAX_SHOT_SUGGESTIONS]
+        notes.append(f"suggestions_over_limit:shot_{index}")
+    shot["suggestions"] = kept
+
+
+def _soften_strong_transitions(shots: list[Any], fmt: VideoFormat | None, notes: list[str]) -> None:
+    """The first MAX_STRONG_STORYBOARD_TRANSITIONS strong transitions stay; later ones become a
+    dissolve (a cut where the format has none). The last shot ends with a cut and counts for
+    nothing, as in `effects.apply_house_rules`."""
+    softer = "dissolve" if fmt is None or "dissolve" in fmt.transitions else "cut"
+    strong = 0
+    for index, shot in enumerate(shots[:-1]):
+        if not isinstance(shot, dict) or shot.get("transition") in (None, *SOFT_TRANSITIONS):
+            continue
+        strong += 1
+        if strong > MAX_STRONG_STORYBOARD_TRANSITIONS:
+            shot["transition"] = softer
+            notes.append(f"strong_transition_softened:shot_{index}")
+    if shots and isinstance(shots[-1], dict) and shots[-1].get("transition") not in (None, "cut"):
+        shots[-1]["transition"] = "cut"
+        notes.append(f"last_cut:shot_{len(shots) - 1}")
+
+
+def _cut_plan(
+    plan: Mapping[str, Any], notes: list[str], offered_only: bool = False
+) -> dict[str, Any] | None:
+    """The visual plan without the values outside the allow-lists; None when nothing is left.
+    `offered_only` (the AI's own answer, validated with the planning context): a text look the
+    prompt did not offer (`AI_LOOK_IDS`) is cut too. A stored board is read back untouched."""
+    kept = dict(plan)
+    for key, known in (
+        ("font_pack", FONT_PACK_IDS),
+        ("text_look", LOOK_IDS),
+        ("accent", ACCENT_IDS),
+    ):
+        value = kept.get(key)
+        if value is not None and value not in known:
+            kept[key] = None
+            notes.append(f"{key}_unknown:{_note_value(value)}")
+        elif offered_only and key == "text_look" and value is not None and value not in AI_LOOK_IDS:
+            kept[key] = None
+            notes.append(f"{key}_not_offered:{_note_value(value)}")
+    return (
+        kept
+        if any(kept.get(key) is not None for key in ("font_pack", "text_look", "accent"))
+        else None
+    )
+
+
+# ------------------------------------------------------------------ user-typed idea (phase B, I1)
+
+USER_IDEA_MAX_CHARS = 1500  # GenerateIn.user_idea
+MAX_UNVERIFIED_DISHES = 10
+MAX_IDEA_SUGGESTIONS = 6
+IdeaDishName = Annotated[str, Field(min_length=1, max_length=120)]
+IdeaWarning = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class IdeaShot(_Model):
+    """One shot the owner's idea needs from the library: what to look for, a dish only when the
+    shot must show exactly that dish, and how long."""
+
+    # A natural phrase (Vietnamese) for the scene search; staff read it in the missing-shots list.
+    shot_query: str = Field(min_length=1, max_length=120)
+    # A dish of the verified menu when the shot must show exactly that dish; otherwise null.
+    needs_dish: str | None = Field(max_length=120)
+    duration_ms: int = Field(ge=MIN_SHOT_MS, le=MAX_SHOT_MS)
+
+    @field_validator("needs_dish")
+    @classmethod
+    def _blank_dish_is_none(cls, value: str | None) -> str | None:
+        return value or None
+
+    @model_validator(mode="after")
+    def _readable(self) -> Self:
+        problem = _staff_text_problem("shot_query", self.shot_query)
+        if problem:
+            raise ValueError(problem)
+        return self
+
+
+class IdeaDraft(_Model):
+    """The answer to a user-typed idea: the idea itself (a ConceptDraft, so every reader of ideas
+    keeps working) and the shots the library must hold for it.
+
+    `unverified_dishes` lists the dishes the owner typed that the verified menu lacks: they stay
+    in the idea but are never a required dish and never on-screen text. `warnings` is set by code
+    (`planning/idea.py`), in words staff can read."""
+
+    concept: ConceptDraft
+    shots: list[IdeaShot] = Field(min_length=1, max_length=MAX_STORYBOARD_SHOTS)
+    unverified_dishes: list[IdeaDishName] = Field(max_length=MAX_UNVERIFIED_DISHES)
+    # 3D and Flow ideas for the owner to accept; never part of the shots.
+    suggestions: list[ShotSuggestion] = Field(default_factory=list, max_length=MAX_IDEA_SUGGESTIONS)
+    warnings: list[IdeaWarning] = Field(
+        default_factory=list, max_length=32, json_schema_extra={"code_only": True}
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _cut_unknown_suggestions(cls, data: Any) -> Any:
+        """A 3D suggestion whose code is not an approved one is dropped (a code in another case
+        is read as the approved one), as the storyboard does; the rest is kept up to the limit."""
+        if not isinstance(data, Mapping) or not isinstance(data.get("suggestions"), list):
+            return data
+        kept: list[Any] = []
+        for item in data["suggestions"]:
+            if isinstance(item, Mapping) and item.get("kind") == "threejs":
+                value = item.get("value")
+                code = _THREEJS_BY_LOWER.get(value.lower()) if isinstance(value, str) else None
+                if code is None:
+                    continue
+                item = {**item, "value": code}
+            kept.append(item)
+        return {**data, "suggestions": kept[:MAX_IDEA_SUGGESTIONS]}
+
+    @model_validator(mode="after")
+    def _checked(self) -> Self:
+        total = sum(shot.duration_ms for shot in self.shots)
+        if total < MIN_TARGET_DURATION_MS:
+            raise ValueError(
+                f"the shots add up to {total} ms; at least {MIN_TARGET_DURATION_MS} ms in all"
+            )
+        if total > MAX_TARGET_DURATION_MS:
+            raise ValueError(
+                f"the shots add up to {total} ms; at most {MAX_TARGET_DURATION_MS} ms in all"
+            )
+        return self
+
+    def to_data(self, text: str) -> dict[str, Any]:
+        """The compact JSON stored in `Concept.data["idea"]`: what the owner typed, the shots and
+        what staff must look at; empty values are left out."""
+        stored: dict[str, Any] = {
+            "text": text,
+            "shots": [shot.model_dump(mode="json", exclude_none=True) for shot in self.shots],
+        }
+        if self.unverified_dishes:
+            stored["unverified_dishes"] = list(self.unverified_dishes)
+        if self.suggestions:
+            stored["suggestions"] = [
+                {"kind": item.kind, "value": item.value, "reason": item.reason}
+                for item in self.suggestions
+            ]
+        if self.warnings:
+            stored["warnings"] = list(self.warnings)
+        return stored
 
 
 # ---------------------------------------------------------------------- editorial QC (§17.2)

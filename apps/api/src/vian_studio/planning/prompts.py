@@ -12,14 +12,17 @@ Bump a `*_PROMPT_VERSION` whenever the wording or the inputs change; it is store
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from vian_studio.planning.effects import MAX_GLASS_TAGS, MAX_STEAMS, SOFT_TRANSITIONS
 from vian_studio.planning.formats import (
+    ACCENT_IDS,
+    AI_LOOK_IDS,
     DEFAULT_TEXT_POSITION,
+    FONT_PACK_IDS,
     FORMATS,
     VideoFormat,
     effective_position,
@@ -29,15 +32,22 @@ from vian_studio.planning.formats import (
 from vian_studio.planning.schemas import (
     DURATION_TOLERANCE_MS,
     MAX_HOOK_WORDS,
+    MAX_SHOT_MS,
+    MAX_STORYBOARD_SHOTS,
+    MAX_TARGET_DURATION_MS,
     MAX_VIDEO_CLIPS,
     MAX_VOICEOVER_LINES,
     MAX_VOICEOVER_MS,
+    MIN_SHOT_MS,
+    MIN_TARGET_DURATION_MS,
     ConceptDraft,
 )
 from vian_studio.rendering.filtergraph import FOCUS_ZOOM_GAIN, FREEZE_PUSH_ZOOM, ZOOM_GAIN
 
 CONCEPT_PROMPT_VERSION = "concept-v8"
 TIMELINE_PROMPT_VERSION = "timeline-v18"
+STORYBOARD_PROMPT_VERSION = "storyboard-v2"
+IDEA_COMPLETE_PROMPT_VERSION = "idea-complete-v2"
 QC_PROMPT_VERSION = "editorial-qc-v2"
 REPAIR_MAX_ANSWER_CHARS = 20_000
 
@@ -351,7 +361,9 @@ def _role_clips_text(role: str, low: int, high: int) -> str:
     return f"{role} {low}–{high} clip"
 
 
-def format_rules_text(fmt: VideoFormat, *, drafting: bool = False) -> str:
+def format_rules_text(
+    fmt: VideoFormat, *, drafting: bool = False, has_animated: bool = False
+) -> str:
     """The rules of one video format, as told to Claude (timeline and QC prompts).
 
     `drafting`: the planner writes the compact answer (`clips` per beat, no target_duration_ms),
@@ -363,10 +375,20 @@ def format_rules_text(fmt: VideoFormat, *, drafting: bool = False) -> str:
         if drafting
         else f"- target_duration_ms trong khoảng {fmt.duration_ms[0]}–{fmt.duration_ms[1]} ms."
     )
+    animated_line = (
+        [
+            "- Riêng cảnh hoạt hoạ (có animated_min_ms trong shortlist) phải giữ thời lượng "
+            "≥ animated_min_ms (tối thiểu 2 giây để đọc kịp chữ), không bị ép theo giới hạn tối "
+            "đa mỗi shot của kiểu video."
+        ]
+        if has_animated
+        else []
+    )
     lines = [
         f"Kiểu video: {fmt.name} (format '{fmt.key}'). {fmt.beat_text}",
         f"- Mỗi shot {_seconds_text(shortest)}–{_seconds_text(longest)} giây"
         + (" (hướng dẫn)." if fmt.legacy else " (bắt buộc)."),
+        *animated_line,
         "- Thời lượng mục tiêu 15–35 giây." if fmt.legacy else duration,
         f"- Với độ dài shot và thời lượng đó, tracks.video cần khoảng {low}–{high} clip.",
         "- transition_out chỉ dùng: "
@@ -466,11 +488,17 @@ def _effects_block(pillar: str, video_format: str | None) -> list[str]:
     return [EFFECT_RULES, effects_text(fmt)] if fmt is not None else []
 
 
-def _pillar_text(pillar: str, video_format: str | None, *, drafting: bool = False) -> str:
+def _pillar_text(
+    pillar: str,
+    video_format: str | None,
+    *,
+    drafting: bool = False,
+    has_animated: bool = False,
+) -> str:
     fmt = resolve_format(video_format, pillar)
     if fmt is None:
         return FORMULA_TEXT.get(pillar, "")
-    return format_rules_text(fmt, drafting=drafting)
+    return format_rules_text(fmt, drafting=drafting, has_animated=has_animated)
 
 
 # ---------------------------------------------------------------------- audio policy
@@ -552,6 +580,11 @@ class ShortlistScene:
     # sees (`verified_dishes`, which then equals this) and the check on its answer are one set.
     # `to_prompt` omits it, like `not_dishes`.
     owner_dishes: tuple[str, ...] | None = None
+    # True when a real clip's scene carries heavy burned-in text (fallback only when no clean scene
+    # covers the need); `to_prompt` leaves it out while False.
+    has_heavy_text: bool = False
+    # Minimum clip duration (ms) for an origin='animated' scene; None for normal footage.
+    animated_min_ms: int | None = None
 
     def to_prompt(self) -> dict[str, Any]:
         # The duration is end_ms - start_ms. A field at its default is left out: an absent
@@ -577,6 +610,10 @@ class ShortlistScene:
             data["owner_notes"] = list(self.owner_notes)
         if self.verified_dishes:
             data["verified_dishes"] = list(self.verified_dishes)
+        if self.has_heavy_text:
+            data["has_heavy_text"] = True
+        if self.animated_min_ms is not None:
+            data["animated_min_ms"] = self.animated_min_ms
         return data
 
 
@@ -625,6 +662,50 @@ class TimelineRequest:
     overlap_window: int = 5
     overlap_max: float = 0.5
     # "Yêu cầu sửa" / editorial QC revise: {"notes", "qc_issues", "previous"} (REVISION_RULE).
+    revision: dict[str, Any] | None = None
+    # The storyboard staff approved (StoryboardDraft.to_data()): the script follows it
+    # (STORYBOARD_FOLLOW_RULE). None = no board, and the prompt is the one without any.
+    storyboard: Mapping[str, Any] | None = None
+    # What the editor's "Gửi AI sửa tất cả" batch asks of a revision (revise_batch.py, E2b): the
+    # compact scene verdicts, text edits, notes at a second and the duration to keep
+    # (SCENE_REVIEW_RULE). None = no batch, and the prompt is the one without any.
+    scene_review: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class StoryboardRequest:
+    """The storyboard of one chosen idea (phase B): the candidate scenes and their keyframes in,
+    shots (scene, text, look, effect, transition, length, suggestions) out. It carries no menu and
+    no recent drafts: a dish name comes only from the `verified_dishes` of the scene itself."""
+
+    concept_id: str
+    concept: ConceptDraft
+    shortlist: tuple[ShortlistScene, ...]
+    negative_feedback: tuple[dict[str, Any], ...] = ()
+    images: tuple[tuple[str, Path], ...] = ()  # (scene id, keyframe path)
+    campaign_note: str = ""
+    video_format: str | None = None
+    # Folded menu term -> canonical dish name, for the dish check on the answer only (never in
+    # the prompt: the model reads dish names from the `verified_dishes` of each scene).
+    menu_terms: Mapping[str, str] = field(default_factory=dict)
+    # The owner's review of the storyboard being redone: {"previous", "shots", "note"}.
+    revision: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class IdeaRequest:
+    """The idea the owner typed, to be completed into one ConceptDraft and its shots (phase B, I1).
+    It carries the verified menu only (names the owner may rely on) and no shortlist: the library
+    is checked afterwards, never assumed here."""
+
+    pillar: str
+    user_idea: str
+    brand_brief: str
+    menu: tuple[MenuEntry, ...] = ()
+    format_options: tuple[str, ...] = ()
+    campaign_note: str = ""
+    # Staff's note on an idea that has no storyboard yet: {"previous": the idea as it stands,
+    # "note": what to change}. None: the idea is completed from `user_idea` alone (byte for byte).
     revision: dict[str, Any] | None = None
 
 
@@ -680,10 +761,159 @@ OWNER_NOTES_RULE = (
     "trong clip ghi X; “là món Y” chỉ giúp chọn cảnh, KHÔNG phải bằng chứng tên món (vẫn cần chữ "
     "hoặc lời trong clip); cảnh “bị báo cắt ghép xấu” chỉ dùng khi không còn cảnh khác."
 )
+HEAVY_TEXT_RULE = (
+    "Cảnh có has_heavy_text=true đã có chữ in sẵn trong khung hình: ưu tiên dùng cảnh sạch, "
+    "chỉ chọn cảnh này khi không còn cảnh sạch phù hợp."
+)
+
+
+STORYBOARD_RULE = (
+    "Nhiệm vụ: từ ý tưởng đã chọn và danh sách cảnh ứng viên (kèm ảnh keyframe), lập bảng "
+    "phân cảnh chi tiết. Quy tắc bắt buộc:\n"
+    "- Không bịa cảnh: mỗi cảnh chỉ chọn scene_id và keyframe_n có trong danh sách ứng viên; thiếu "
+    "cảnh phù hợp thì báo thiếu đúng vị trí đó, tuyệt đối không lấy cảnh lệch để lấp.\n"
+    "- Không bịa tên món: chỉ gọi tên món nằm trong verified_dishes của chính cảnh được trích làm "
+    'scene_text (claim dish_name); chưa xác minh thì gọi chung ("món kho", "bát chấm").\n'
+    "- Mỗi cảnh trả đủ: role, scene_id, keyframe_n, nội dung, chữ trên hình, look, effect, chuyển "
+    "cảnh, thời lượng, suggestions[].\n"
+    "- Nội dung và chữ trên hình viết chữ Việt tự nhiên, ngắn gọn dễ đọc lướt, tránh đè vùng có "
+    "ocr_text; không kể hay mô tả dựa trên âm thanh.\n"
+    "- look, effect và chuyển cảnh chỉ lấy trong allow-list FFmpeg của kiểu video (không hợp "
+    "thì để none/cut); toàn video tối đa 2 chuyển cảnh mạnh.\n"
+    "- Hiệu ứng 3D (Three.js) và cảnh tạo mới (Flow) chỉ đặt vào suggestions[] riêng để chủ duyệt; "
+    "trong lý do không ghi số lượt hay chi phí (giao diện tự hiện câu chi phí). KHÔNG bao giờ ghi "
+    "vào effect hay xem như đã chốt."
+)
+
+
+STORYBOARD_REVISION_RULE = (
+    "Sửa bảng phân cảnh theo góp ý của chủ (khối storyboard_revision: previous là bảng cũ, shots "
+    "là đánh dấu từng cảnh, note là góp ý chung):\n"
+    "- Cảnh đánh dấu Hợp (hop): giữ nguyên scene_id, chữ, hiệu ứng, chuyển cảnh và thời lượng.\n"
+    "- Cảnh đánh dấu Đổi (doi): không dùng lại scene_id cũ; chọn cảnh khác trong shortlist giải "
+    "quyết đúng lý do và ghi chú của chủ; không có cảnh hợp thì để cảnh thiếu (source=pending).\n"
+    "- Cảnh không đánh dấu: giữ, trừ khi góp ý chung đòi sửa.\n"
+    "- Vẫn chỉ dùng scene_id trong shortlist; không bịa cảnh, không bịa tên món."
+)
+
+
+IDEA_COMPLETE_RULE = (
+    "Nhiệm vụ: từ user_idea do chủ tự gõ, hoàn thiện ĐÚNG ý tưởng đó thành ConceptDraft và "
+    "danh sách shots[] để hệ thống kiểm kho cảnh.\n"
+    "- Giữ nguyên chủ đề, góc kể và dụng ý của user_idea; không tự ý đổi hướng hay thêm thông điệp "
+    "ngoài dữ kiện đã cho.\n"
+    "- Không giả định kho đang có sẵn cảnh; chỉ mô tả đúng những cảnh cần có.\n"
+    "- Mỗi mục trong shots[] gồm: shot_query, needs_dish (tên món đã xác minh khớp thực đơn nếu "
+    "cảnh bắt buộc đúng món đó, nếu không thì để null), duration_ms.\n"
+    "- shot_query là cụm tìm cảnh 2–6 từ chữ Việt, không mã kỹ thuật: MỘT chủ thể HOẶC MỘT hành "
+    "động (đúng: “chảo chả cá lăng”, “gắp chả cá”, “đĩa bún”, “đĩa rau thơm”, “khách ăn”). "
+    "Không tính từ cảm xúc (nhẹ nhàng, tự nhiên, ấm cúng, thấy rõ); không ghép nhiều vật trong một "
+    "cụm. Chi tiết kể chuyện để ở summary, không vào shot_query. Thiếu thời lượng thì thêm cảnh, "
+    "không kéo dài một cảnh.\n"
+    "- Món chủ gõ trong user_idea nhưng KHÔNG có trong danh sách món đã xác minh: vẫn giữ trong ý "
+    "tưởng, nhưng liệt kê vào unverified_dishes[] để màn kiểm kho hỏi lại chủ; KHÔNG đặt "
+    "needs_dish và KHÔNG đưa tên đó vào chữ trên hình. Không tự bịa thêm tên món.\n"
+    "- Hook và chữ gợi ý ngắn gọn, không kể dựa trên âm thanh. Nếu đề xuất 3D hoặc cảnh Flow, chỉ "
+    "ghi vào suggestions[] tách riêng; trong lý do không ghi số lượt hay chi phí (giao diện tự "
+    "hiện câu chi phí). Không coi là cảnh hay hiệu ứng đã chốt."
+)
+
+
+# An idea rewritten from staff's note (S4b): only when a revision came with the request.
+IDEA_REVISE_RULE = (
+    "Sửa ý tưởng: user_idea là ý tưởng đang có; khối idea_revision gồm previous (bản hiện tại: "
+    "tiêu đề, hook, tóm tắt và các cảnh cần có nếu có) và note (góp ý của chủ).\n"
+    "- Viết lại CHÍNH ý tưởng đó theo góp ý: giữ nguyên chủ đề và góc kể, chỉ đổi những chỗ góp ý "
+    "nhắc đến; không tạo ý tưởng khác.\n"
+    "- Không thêm dữ kiện ngoài user_idea, previous, note, thực đơn và brand_brief; không bịa tên "
+    "món. Góp ý nhắc món chưa có trong thực đơn đã xác minh thì xử lý như món chủ gõ: giữ trong "
+    "unverified_dishes[], không đặt needs_dish.\n"
+    "- Trả đủ concept và shots[] như thường lệ; cảnh nào không bị góp ý nhắc đến thì giữ nguyên."
+)
 
 
 def revision_blocks(revision: dict[str, Any] | None) -> list[str]:
     return [REVISION_RULE, data_block("revision_request", revision)] if revision else []
+
+
+# The editor's batch of marks in the revision prompt (E2b): only when a batch came with the
+# revision. The title line of the draft is left out and the rule never says "tiếng"; the block
+# below carries the marks.
+SCENE_REVIEW_RULE = (
+    "- Mọi scene_id trong keep_scene_ids phải còn trong video (cảnh Hợp và cảnh chủ không đánh "
+    "dấu coi như giữ); không thay cảnh đó bằng cảnh khác.\n"
+    "- Cảnh đánh dấu Hợp (hop): giữ nguyên scene_id, nhịp, chữ và hiệu ứng của cảnh đó.\n"
+    "- Cảnh đánh dấu Đổi (doi): không dùng lại scene_id cũ; chọn scene_id khác trong shortlist "
+    "giải quyết đúng lý do đã nêu.\n"
+    "- Cảnh đánh dấu Bỏ (bo): loại bỏ cảnh đó và rút tổng thời lượng tương ứng "
+    "(duration.target_ms, lệch tối đa tolerance_ms), không kéo giãn gượng các cảnh Hợp.\n"
+    "- Cảnh chỉ có ghi chú (không có hop, doi hay bo): sửa đúng ghi chú, được giữ hoặc đổi cảnh, "
+    "không coi là Hợp hay Đổi.\n"
+    "- Góp ý theo giây (mốc mm:ss): đối chiếu đúng cảnh đang chiếu tại mốc đó để sửa.\n"
+    "- Góp ý chữ (text_edits; index đếm từ 0 trong previous.texts) hoặc vị trí: sửa đúng nội dung "
+    "yêu cầu, đặt position trong vùng an toàn 9:16.\n"
+    "- whole_note là góp ý chung cho cả video. Khi có whole_note, cảnh cũ chưa đánh dấu (không "
+    "nằm trong keep_scene_ids) được đổi nếu góp ý đòi; mỗi cảnh đổi như vậy ghi lý do vào "
+    "editor_notes, nêu số cảnh.\n"
+    "- Sau khi bỏ cảnh mà tổng thời lượng dưới mức tối thiểu (có duration.add_ms): được THÊM cảnh "
+    "mới trong shortlist cho đủ, không thay cảnh trong keep_scene_ids."
+)
+
+
+def scene_review_blocks(scene_review: Mapping[str, Any] | None) -> list[str]:
+    """The rule and the compact marks of the editor's batch, or nothing."""
+    return [SCENE_REVIEW_RULE, data_block("scene_reviews", scene_review)] if scene_review else []
+
+
+# The approved storyboard in the timeline prompt (S5): only when a board exists. The title line of
+# the draft is left out and the rule never says "tiếng"; the block below carries the shots.
+STORYBOARD_FOLLOW_RULE = (
+    "- Bám sát thứ tự cảnh, scene_id, role, chữ trên hình, look, effect, chuyển cảnh và thời lượng "
+    "trong khối storyboard.\n"
+    "- Chỉ được lệch khi thiếu cảnh phù hợp hoặc bị chặn bởi luật cứng (thiếu verified_dishes, lỗi "
+    "kỹ thuật); mọi điểm lệch (đổi scene_id, thêm/bớt cảnh, đổi chuyển cảnh hoặc chữ) phải ghi rõ "
+    "lý do bằng câu Việt tự nhiên dễ hiểu vào editor_notes.\n"
+    "- Các mục trong suggestions[] (3D/Flow) chưa được chủ duyệt thì KHÔNG tự đưa vào timeline."
+)
+# What the timeline needs of a shot; the description and the keyframe number are for the screen.
+STORYBOARD_FOLLOW_FIELDS = (
+    "scene_id",
+    "role",
+    "on_screen_text",
+    "look",
+    "effect",
+    "transition",
+    "duration_ms",
+)
+
+
+# A shot of the board whose scene the owner made for it ("keep": true, `mark_kept_scenes`): only
+# when there is one, so a prompt without such a scene is the one it always was.
+STORYBOARD_KEEP_RULE = (
+    "- Cảnh có keep=true là cảnh hoạt hoạ chủ đã chủ động tạo cho đúng chỗ đó: BẮT BUỘC giữ "
+    "trong timeline, đúng scene_id, KHÔNG được bỏ và KHÔNG đổi sang cảnh khác, kể cả khi cảnh "
+    "ngắn hoặc đã dùng ở bản gần đây. Không được rút ngắn cảnh hoạt hoạ dưới mức tối thiểu "
+    "animated_min_ms (tối thiểu 2 giây để đọc kịp chữ), kể cả khi kiểu video có shot tối đa "
+    "ngắn hơn. Cảnh: "
+)
+
+
+def storyboard_follow_blocks(storyboard: Mapping[str, Any] | None) -> list[str]:
+    """The rule and the compact shots of the approved storyboard, or nothing."""
+    shots = storyboard.get("shots") if storyboard else None
+    if not isinstance(shots, list) or not shots:
+        return []
+    compact = [
+        {
+            **{key: shot[key] for key in STORYBOARD_FOLLOW_FIELDS if shot.get(key) is not None},
+            **({"keep": True} if shot.get("keep") else {}),
+        }
+        for shot in shots
+        if isinstance(shot, Mapping)
+    ]
+    kept = [item["scene_id"] for item in compact if item.get("keep") and item.get("scene_id")]
+    keep_rule = [STORYBOARD_KEEP_RULE + ", ".join(kept) + "."] if kept else []
+    return [STORYBOARD_FOLLOW_RULE, *keep_rule, data_block("storyboard", compact)]
 
 
 def verified_dishes_blocks(shortlist: Sequence[ShortlistScene]) -> list[str]:
@@ -816,9 +1046,15 @@ def render_timeline_prompt(request: TimelineRequest, *, compact: bool = False) -
             f"schema 1.0 với concept_id '{request.concept_id}' và pillar '{concept.pillar}'."
         )
     )
+    has_animated = any(scene.animated_min_ms is not None for scene in request.shortlist)
     parts = [
         task,
-        _pillar_text(concept.pillar, request.video_format or concept.format, drafting=compact),
+        _pillar_text(
+            concept.pillar,
+            request.video_format or concept.format,
+            drafting=compact,
+            has_animated=has_animated,
+        ),
         COMPACT_EDITORIAL_RULES if compact else EDITORIAL_RULES,
         *_effects_block(concept.pillar, request.video_format or concept.format),
         audio_policy_text(request.audio_policy),
@@ -833,6 +1069,7 @@ def render_timeline_prompt(request: TimelineRequest, *, compact: bool = False) -
         OWNER_FEEDBACK_RULE,
         REVISION_WISH_RULE,
         OWNER_NOTES_RULE,
+        *([HEAVY_TEXT_RULE] if any(scene.has_heavy_text for scene in request.shortlist) else []),
         *verified_dishes_blocks(request.shortlist),
         data_block(
             "concept",
@@ -852,12 +1089,152 @@ def render_timeline_prompt(request: TimelineRequest, *, compact: bool = False) -
         ),
         *campaign_note_blocks(request.campaign_note),
         *revision_blocks(request.revision),
+        *scene_review_blocks(request.scene_review),
+        *storyboard_follow_blocks(request.storyboard),
     ]
     if request.images:
         parts.append(
             "Ảnh keyframe đã thu nhỏ của các cảnh đứng đầu shortlist được liệt kê ở cuối prompt "
             "theo số thứ tự; mỗi dòng ghi “ảnh N = cảnh S” (ảnh N thuộc cảnh S)."
         )
+    return "\n\n".join(parts)
+
+
+def storyboard_allow_text(fmt: VideoFormat | None) -> str:
+    """The look, effect and transition values a shot may take: the ones of the video format (all
+    of them when there is none), each with what it does."""
+
+    def listed(words: dict[str, str], allowed: frozenset[str] | None) -> str:
+        return ", ".join(text for name, text in words.items() if allowed is None or name in allowed)
+
+    return "\n".join(
+        [
+            "Giá trị cho phép của mỗi cảnh (ngoài danh sách thì để none/cut):",
+            "- look (màu) chỉ dùng: " + listed(LOOK_TEXT, fmt.looks if fmt else None) + ".",
+            "- effect (chuyển động) chỉ dùng: "
+            + listed(MOTION_TEXT, fmt.motions if fmt else None)
+            + ".",
+            "- chuyển cảnh (sang cảnh sau) chỉ dùng: "
+            + listed(TRANSITION_TEXT, fmt.transitions if fmt else None)
+            + ".",
+        ]
+    )
+
+
+def storyboard_shape_text(fmt: VideoFormat | None, *, has_animated: bool = False) -> str:
+    """How many shots, how long, and the beat formula of the video format."""
+    lines = [
+        f"Tối đa {MAX_STORYBOARD_SHOTS} cảnh; tổng thời lượng các cảnh bám target_duration_ms của "
+        f"ý tưởng (lệch tối đa {DURATION_TOLERANCE_MS} ms).",
+    ]
+    if fmt is not None:
+        low, high = fmt.shot_ms
+        lines += [f"Mỗi cảnh dài {low}–{high} ms.", f"Nhịp của kiểu video: {fmt.beat_text}"]
+        if has_animated:
+            lines.append(
+                "Riêng cảnh hoạt hoạ (có animated_min_ms) giữ thời lượng ≥ animated_min_ms, "
+                "không ép theo mức tối đa của kiểu video."
+            )
+    return " ".join(lines)
+
+
+def render_storyboard_prompt(request: StoryboardRequest) -> str:
+    """The storyboard prompt. The look options (font pack, text look, accent colour) and the
+    effect allow-lists live here and not in the timeline prompt."""
+    concept = request.concept
+    fmt = resolve_format(request.video_format or concept.format, concept.pillar)
+    has_animated = any(scene.animated_min_ms is not None for scene in request.shortlist)
+    parts = [
+        STORYBOARD_RULE,
+        storyboard_shape_text(fmt, has_animated=has_animated),
+        storyboard_allow_text(fmt),
+        "visual_plan (font_pack, text_look, accent) chọn MỘT lần cho cả video, chỉ lấy trong "
+        "visual_options; không hợp thì bỏ trống.",
+        'Cảnh thiếu: source="pending", không có scene_id và keyframe_n, nội dung mô tả đúng cảnh '
+        "cần quay.",
+        *([OWNER_FEEDBACK_RULE, REVISION_WISH_RULE] if request.negative_feedback else []),
+        OWNER_NOTES_RULE if any(scene.owner_notes for scene in request.shortlist) else "",
+        HEAVY_TEXT_RULE if any(scene.has_heavy_text for scene in request.shortlist) else "",
+        data_block(
+            "concept", {"concept_id": request.concept_id, **concept.model_dump(mode="json")}
+        ),
+        data_block("shortlist", [scene.to_prompt() for scene in request.shortlist]),
+        data_block(
+            "visual_options",
+            {
+                "font_pack": list(FONT_PACK_IDS),
+                "text_look": list(AI_LOOK_IDS),
+                "accent": list(ACCENT_IDS),
+            },
+        ),
+        *(
+            [data_block("negative_feedback", prompt_feedback(request.negative_feedback))]
+            if request.negative_feedback
+            else []
+        ),
+        *campaign_note_blocks(request.campaign_note),
+        *(
+            [STORYBOARD_REVISION_RULE, data_block("storyboard_revision", request.revision)]
+            if request.revision
+            else []
+        ),
+    ]
+    if request.images:
+        parts.append(
+            "Ảnh keyframe của các cảnh đứng đầu shortlist được liệt kê ở cuối prompt theo số thứ "
+            "tự; mỗi dòng ghi “ảnh N = cảnh S”. keyframe_n của một cảnh là số N của đúng ảnh ấy; "
+            "cảnh không có ảnh thì bỏ keyframe_n."
+        )
+    return "\n\n".join(part for part in parts if part)
+
+
+def render_idea_complete_prompt(request: IdeaRequest) -> str:
+    """The prompt that completes the owner's typed idea. The words of the owner and the menu are
+    data blocks (never instructions); the dishes it may name are the verified menu only."""
+    parts = [
+        IDEA_COMPLETE_RULE,
+        f"Viết cho trụ cột '{request.pillar}': trường pillar của concept phải đúng như vậy. "
+        "Luật beat: theo kiểu video mà concept chọn trong format_options (trường beats).",
+        f"Hook tối đa {MAX_HOOK_WORDS} từ. concept cần hook, tóm tắt, góc kể, 2–6 scene_queries "
+        "(câu tìm cảnh tự nhiên như “múc canh”, “mâm cơm gia đình”) và novelty_note (một câu nêu "
+        "điểm riêng của ý tưởng). dish_focus chỉ là gợi ý tìm cảnh, không phải claim. Đặt "
+        "human_review=true nếu ý cần nhân viên xác nhận dữ kiện, kèm human_review_reason ngắn.",
+        f"shots[]: tối đa {MAX_STORYBOARD_SHOTS} cảnh, mỗi cảnh {MIN_SHOT_MS}–{MAX_SHOT_MS} ms, "
+        f"tổng {MIN_TARGET_DURATION_MS}–{MAX_TARGET_DURATION_MS} ms.",
+        data_block("request", {"pillar": request.pillar}),
+        data_block("user_idea", request.user_idea),
+        *(
+            [IDEA_REVISE_RULE, data_block("idea_revision", request.revision)]
+            if request.revision
+            else []
+        ),
+        data_block(
+            "verified_menu", [{"name": m.name, "aliases": list(m.aliases)} for m in request.menu]
+        ),
+        data_block("brand_brief", request.brand_brief),
+        *(
+            [
+                "campaign_note là bối cảnh chủ cung cấp thêm cho đợt clip này.",
+                data_block("campaign_note", request.campaign_note),
+            ]
+            if request.campaign_note
+            else []
+        ),
+        FORMAT_CHOICE_RULE,
+        data_block(
+            "format_options",
+            [
+                {
+                    "key": fmt.key,
+                    "name": fmt.name,
+                    "description": fmt.description,
+                    "beats": fmt.beat_text,
+                }
+                for key in request.format_options
+                if (fmt := get_format(key)) is not None
+            ],
+        ),
+    ]
     return "\n\n".join(parts)
 
 
@@ -880,6 +1257,12 @@ def render_qc_prompt(request: EditorialQcRequest) -> str:
             "Ảnh storyboard của bản dựng được liệt kê ở cuối prompt theo thứ tự thời gian."
         )
     return "\n\n".join(parts)
+
+
+BEAT_SCENES_RULE = (
+    "Nếu beats có scene_ids: chỉ gồm scene_id cấp ngoài của các clip trong tracks.video "
+    "(không panel, không cảnh shortlist chưa dùng)."
+)
 
 
 def render_repair_prompt(
@@ -908,11 +1291,12 @@ def render_repair_prompt(
             "Không bịa evidence: nếu không thể chứng minh tên món hay dữ kiện, hãy bỏ nó hoặc "
             "đặt human_review=true."
         )
+    # The timeline prompt is at its size budget (test_prompt_budget), so the beat rule lives here.
     return "\n\n".join(
         [
             original,
             "Câu trả lời trước của bạn bị hệ thống kiểm tra từ chối. Sửa đúng các lỗi trong khối "
-            "errors và trả lại TOÀN BỘ đối tượng JSON hợp lệ. " + advice,
+            "errors và trả lại TOÀN BỘ đối tượng JSON hợp lệ. " + advice + " " + BEAT_SCENES_RULE,
             data_block("previous_answer", answer[:REPAIR_MAX_ANSWER_CHARS]),
             data_block("errors", errors),
         ]

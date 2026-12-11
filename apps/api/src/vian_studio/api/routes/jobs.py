@@ -60,13 +60,21 @@ def list_jobs(
         )
 
 
-@router.get("/jobs/counts", response_model=dict[str, JobStatusCountsOut])
+@router.get(
+    "/jobs/counts",
+    response_model=dict[str, JobStatusCountsOut],
+    response_model_exclude_none=True,
+)
 def job_counts(
     factory: FactoryDep,
     kind: Annotated[list[JobKind] | None, Query()] = None,
 ) -> dict[str, JobStatusCountsOut]:
     """Jobs per kind and status in one grouped query. Every requested kind (all kinds when none is
-    given) is present, with 0 for statuses that have no rows. Declared before `/jobs/{job_id}`."""
+    given) is present, with 0 for statuses that have no rows. Declared before `/jobs/{job_id}`.
+
+    `failed_clips` (source_import only, one extra count) is the number of clips whose
+    `import_status` is failed now. A retry that succeeded has moved its clip off "failed", so it is
+    no longer counted, while `failed` (jobs) keeps every failed attempt."""
     kinds = list(dict.fromkeys(kind)) if kind else list(JobKind)
     stmt = (
         select(Job.kind, Job.status, func.count())
@@ -77,6 +85,13 @@ def job_counts(
     with factory() as session:
         for job_kind, job_status, number in session.execute(stmt):
             setattr(counts[job_kind.value], job_status.value, int(number))
+        if JobKind.SOURCE_IMPORT in kinds:
+            clips_failed = session.scalar(
+                select(func.count())
+                .select_from(SourceVideo)
+                .where(SourceVideo.import_status == SourceStatus.FAILED)
+            )
+            counts[JobKind.SOURCE_IMPORT.value].failed_clips = int(clips_failed or 0)
     return counts
 
 

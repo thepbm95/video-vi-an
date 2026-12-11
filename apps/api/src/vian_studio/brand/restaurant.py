@@ -29,6 +29,17 @@ MAX_MAP_PIXELS = 40_000_000  # refuse decompression bombs before decoding
 MAP_SIZE = (960, 960)
 MAP_TYPES: dict[str, str] = {"image/png": "png", "image/jpeg": "jpg"}
 _MAP_ID = re.compile(r"[0-9a-f]{32}")
+_NUMBERED_BRANCH = re.compile(r"(cơ sở|chi nhánh)\s*(\d+)", re.IGNORECASE)
+
+
+def short_branch_name(name: str) -> str:
+    """A branch named "Cơ Sở 1" next to "Cơ sở 2" reads as a slip on a card that stays up for
+    seconds: the numbered names are written alike ("Cơ sở 1"). Any other name is left as saved."""
+    match = _NUMBERED_BRANCH.fullmatch(name.strip())
+    if match is None:
+        return name
+    kind = "Cơ sở" if match.group(1).casefold() == "cơ sở" else "Chi nhánh"
+    return f"{kind} {match.group(2)}"
 
 
 class InvalidImageError(ValueError):

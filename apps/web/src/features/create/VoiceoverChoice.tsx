@@ -25,7 +25,7 @@ export interface VoiceoverChoiceProps {
   oldRecordingInUse?: boolean;
 }
 
-export const OLD_RECORDING_TEXT = "File ghi âm đã tải trước đó vẫn sẽ được dùng; hãy tải file mới cho lời đọc đã sửa.";
+export const OLD_RECORDING_TEXT = "Bản ghi âm đã tải trước đó vẫn sẽ được dùng; hãy tải bản ghi âm mới cho lời đọc đã sửa.";
 
 export default function VoiceoverChoice({
   timelineId,
@@ -58,7 +58,7 @@ export default function VoiceoverChoice({
       onRecording({ uploadId: stored.upload_id, name: file.name });
     } catch (err) {
       // A failed new upload keeps the earlier recording (it is still on the server).
-      setError(friendlyError(err, "Không tải được file ghi âm."));
+      setError(friendlyError(err, "Không tải được bản ghi âm."));
     } finally {
       setUploading(false);
       onUploading?.(false);
@@ -79,11 +79,11 @@ export default function VoiceoverChoice({
             onRecording(null);
           }}
         />
-        Không tải file ghi âm
+        Không tải bản ghi âm
       </label>
       {mode === "none" && (
         <p className="pl-6 text-xs text-slate-400">
-          Nếu không tải file, máy dùng file ghi âm đã tải trước đó cho kịch bản này (nếu có), hoặc giọng đọc đang bật ở Cài
+          Nếu không tải bản ghi âm, máy dùng bản ghi âm đã tải trước đó cho kịch bản này (nếu có), hoặc giọng đọc đang bật ở Cài
           đặt &gt; Giọng đọc.
         </p>
       )}
@@ -95,12 +95,12 @@ export default function VoiceoverChoice({
           disabled={uploading}
           onChange={() => setMode("upload")}
         />
-        Tải file ghi âm
+        Tải bản ghi âm
       </label>
       {mode === "upload" && (
         <div className="pl-6 space-y-1.5">
           <label htmlFor={`voiceover-file-${timelineId}`} className="block text-xs text-slate-400">
-            File ghi âm lời đọc (mp3, wav, m4a…)
+            Bản ghi âm lời đọc (mp3, wav, m4a…)
           </label>
           <input
             id={`voiceover-file-${timelineId}`}
@@ -114,11 +114,11 @@ export default function VoiceoverChoice({
             }}
             className="block w-full text-xs text-slate-300"
           />
-          {uploading && <p className="text-xs text-slate-400">Đang tải file ghi âm…</p>}
+          {uploading && <p className="text-xs text-slate-400">Đang tải bản ghi âm…</p>}
           {recording ? (
             <p className="text-xs text-emerald-400">{`Đã tải: ${recording.name}`}</p>
           ) : (
-            <p className="text-xs text-slate-400">Chưa tải file nào trong lần mở trang này.</p>
+            <p className="text-xs text-slate-400">Chưa tải bản ghi âm nào trong lần mở trang này.</p>
           )}
         </div>
       )}

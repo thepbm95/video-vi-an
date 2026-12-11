@@ -74,6 +74,7 @@ const summary = (over: Partial<api.DishLabelSummary> = {}): api.DishLabelSummary
   scenes_covered: 300,
   scenes_total: 500,
   orphaned_labels: 0,
+  ai_clips: 0,
   ...over,
 });
 const result = (c: api.DishClipOut, scenes: api.DishSceneOut[] = [], affected = 0): api.DishLabelResult => ({
@@ -161,7 +162,7 @@ describe("Xác nhận món", () => {
       const chip1 = within(r).getByRole("button", { name: /^Chọn món Bún chả Hà Nội/ });
       expect(chip1).toHaveTextContent("chữ trên clip");
       expect(chip1).toHaveTextContent("3/8 cảnh");
-      expect(within(r).getByRole("button", { name: /^Chọn món Nem rán/ })).toHaveTextContent("tên file");
+      expect(within(r).getByRole("button", { name: /^Chọn món Nem rán/ })).toHaveTextContent("tên tệp");
     });
 
     it("lần đầu tải: gọi danh sách mọi clip, 25 clip một trang", async () => {
@@ -681,5 +682,18 @@ describe("Xác nhận món", () => {
     for (const name of [/xác nhận món cho clip c1\.mp4/i, /không phải món ăn.*c1\.mp4/i, /bỏ qua clip c1\.mp4/i, /gắn từng cảnh.*c1\.mp4/i]) {
       expect(within(r).getByRole("button", { name })).toBeInTheDocument();
     }
+  });
+
+  describe("clip do AI tạo", () => {
+    it("dưới thanh tiến độ có dòng đếm clip do AI tạo, ẩn khi không có", async () => {
+      vi.mocked(api.getDishLabelSummary).mockResolvedValue(summary({ ai_clips: 2 }));
+      await renderLoaded([clip("c1")]);
+      expect(await screen.findByText("2 clip do AI tạo không cần xác nhận món.")).toBeInTheDocument();
+    });
+
+    it("không có clip AI thì không hiện dòng đếm", async () => {
+      await renderLoaded([clip("c1")]);
+      expect(screen.queryByText(/clip do AI tạo/)).toBeNull();
+    });
   });
 });

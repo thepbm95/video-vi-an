@@ -5,6 +5,9 @@ import * as api from "@/lib/api";
 import { expectNoBannedWords } from "@/test/visibleText";
 
 const push = vi.hoisted(() => vi.fn());
+// Các test cũ chạy với cờ TẮT (đường dẫn cũ); test mới của U13 bật cờ.
+const flags = vi.hoisted(() => ({ editorV3: false, createV3: false, editorBatchRevise: false }));
+vi.mock("@/lib/featureFlags", () => ({ featureFlags: flags }));
 vi.mock("@/lib/api");
 vi.mock("next/navigation", async () => ({
   useSearchParams: (await import("@/test/searchParamsMock")).useSearchParams,
@@ -58,6 +61,8 @@ const ALL = [
 describe("VideosView: Video của tôi", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    flags.editorV3 = false;
+    flags.createV3 = false;
     window.history.replaceState(null, "", "/videos");
     vi.mocked(api.getTimelines).mockImplementation(async (params) => page(params?.archived ? [] : ALL));
     vi.mocked(api.getConcepts).mockResolvedValue([concept("c-1"), concept("c-2")]);
@@ -332,5 +337,50 @@ describe("VideosView: Video của tôi", () => {
         expect(api.archiveTimeline).not.toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe("VideosView: cờ editorV3 (U13)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    flags.editorV3 = true;
+    flags.createV3 = true;
+    vi.mocked(api.getTimelines).mockImplementation(async (params) => page(params?.archived ? [] : ALL));
+    vi.mocked(api.getConcepts).mockResolvedValue([concept("c-1")]);
+  });
+  afterEach(() => {
+    flags.editorV3 = false;
+    flags.createV3 = false;
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("Cần sửa: Mở đi thẳng màn Biên tập ở tab AI báo (hết ngõ cụt)", async () => {
+    window.history.replaceState(null, "", "/videos?tab=can-sua");
+    render(<VideosView />);
+    expect(await screen.findByRole("link", { name: "Mở video: Video d" })).toHaveAttribute("href", "/edit?timeline=d&tab=ai-bao");
+    expect(screen.getByRole("link", { name: "Mở video: Video e" })).toHaveAttribute("href", "/edit?timeline=e&tab=ai-bao");
+  });
+
+  it("Chờ duyệt mở tab Dựng & duyệt; Kịch bản chưa dựng mở màn Biên tập", async () => {
+    window.history.replaceState(null, "", "/videos?tab=cho-duyet");
+    const first = render(<VideosView />);
+    expect(await screen.findByRole("link", { name: "Mở video: Video c" })).toHaveAttribute("href", "/edit?timeline=c&tab=dung");
+    first.unmount();
+    window.history.replaceState(null, "", "/videos?tab=kich-ban");
+    render(<VideosView />);
+    expect(await screen.findByRole("link", { name: "Mở kịch bản: Video a" })).toHaveAttribute("href", "/edit?timeline=a");
+  });
+
+  it("tab Ý tưởng: Mở kịch bản đi tới màn Biên tập; Viết kịch bản đi xem việc ở màn v3", async () => {
+    window.history.replaceState(null, "", "/videos?tab=y-tuong");
+    vi.mocked(api.getTimelines).mockResolvedValue(page([{ ...t("a", null), concept_id: "c-1" }]));
+    vi.mocked(api.scriptConcept).mockResolvedValue(job("job-9"));
+    vi.mocked(api.getConcepts).mockResolvedValue([concept("c-1"), concept("c-2")]);
+    render(<VideosView />);
+    await screen.findAllByTestId("idea-card");
+    fireEvent.click(screen.getByRole("button", { name: "Mở kịch bản" }));
+    expect(push).toHaveBeenCalledWith("/edit?timeline=a");
+    fireEvent.click(screen.getByRole("button", { name: "Viết kịch bản" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/?job=job-9&mode=write&concept=c-2"));
   });
 });

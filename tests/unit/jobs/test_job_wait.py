@@ -13,12 +13,14 @@ import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
+from vian_studio.ai.base import ProviderTimeout
 from vian_studio.config import Settings
 from vian_studio.db import create_db_engine, session_factory
 from vian_studio.domain.enums import JobKind, JobStatus
 from vian_studio.jobs.runner import WAIT_RESULT_KEY, JobRunner
 from vian_studio.jobs.schemas import (
     JobContext,
+    JobError,
     RetryableJobError,
     WaitingJobError,
     signal_available,
@@ -320,6 +322,26 @@ def test_a_job_that_reached_claude_wakes_every_job_waiting_for_claude(
     assert (_load(factory, other).run_after or now) > now + timedelta(hours=2)
 
 
+def test_another_providers_success_does_not_wake_claude_waits(
+    settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    claude = _waiting_job(factory, "w1", "claude_usage_limit")
+    codex = _waiting_job(factory, "w2", "codex_usage_limit")
+
+    def handler(ctx: JobContext) -> dict[str, bool]:
+        signal_available("codex")  # what a successful Codex call does
+        return {"ok": True}
+
+    runner = _runner(settings, factory)
+    runner.register(JobKind.SOURCE_INDEX, handler)
+    JobService(factory).enqueue(JobKind.SOURCE_INDEX, {}, "ok")
+    assert runner.run_once()
+    now = utcnow()
+    woken = _load(factory, codex)
+    assert woken.run_after is not None and woken.run_after <= now
+    assert (_load(factory, claude).run_after or now) > now + timedelta(hours=2)
+
+
 def test_a_job_without_a_claude_success_wakes_nobody(
     settings: Settings, factory: sessionmaker[Session]
 ) -> None:
@@ -407,3 +429,63 @@ def test_a_wait_is_logged_as_a_warning_once_then_at_debug(
         runner.run_once()
     waits = [r for r in caplog.records if "waits" in r.getMessage()]
     assert [r.levelno for r in waits] == [logging.WARNING, logging.DEBUG, logging.DEBUG]
+
+
+# ---- the code of a provider failure that ends the job (error_code) -------------------------
+
+
+def test_a_provider_failure_that_ends_the_job_keeps_its_code(
+    settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    def handler(ctx: JobContext) -> None:
+        raise ProviderTimeout("Claude không trả lời kịp.")
+
+    runner = _runner(settings, factory)
+    runner.register(JobKind.CONCEPT_GENERATE, handler)
+    job = JobService(factory).enqueue(JobKind.CONCEPT_GENERATE, {}, "k-timeout")
+    runner.run_pending()  # retried until the attempts run out
+    failed = _load(factory, job.id)
+    assert failed.status is JobStatus.FAILED
+    assert failed.result == {"error_code": "ai_timeout"}
+
+
+def test_a_plain_failure_stores_no_code(settings: Settings, factory: sessionmaker[Session]) -> None:
+    def handler(ctx: JobContext) -> None:
+        raise JobError("", notice="Thiếu dữ liệu để làm tiếp.")
+
+    runner = _runner(settings, factory)
+    runner.register(JobKind.CONCEPT_GENERATE, handler)
+    job = JobService(factory).enqueue(JobKind.CONCEPT_GENERATE, {}, "k-plain")
+    runner.run_pending()
+    failed = _load(factory, job.id)
+    assert failed.status is JobStatus.FAILED
+    assert "error_code" not in (failed.result or {})
+
+
+def test_a_retry_still_to_come_stores_no_code(
+    settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    def handler(ctx: JobContext) -> None:
+        raise ProviderTimeout("Codex trả lời quá lâu.")
+
+    runner = _runner(settings, factory)
+    runner.register(JobKind.CONCEPT_GENERATE, handler)
+    job = JobService(factory).enqueue(JobKind.CONCEPT_GENERATE, {}, "k-retry")
+    assert runner.run_once() is True
+    queued = _load(factory, job.id)
+    assert queued.status is JobStatus.QUEUED
+    assert "error_code" not in (queued.result or {})
+
+
+def test_provider_errors_carry_the_code_of_their_kind() -> None:
+    from vian_studio.ai import agy_cli, claude_cli, codex_cli
+
+    assert claude_cli.ClaudeUsageLimitError.failure_code == "ai_usage_limit"
+    assert claude_cli.ClaudeNotLoggedInError.failure_code == "ai_login"
+    assert claude_cli.ClaudeTimeoutError.failure_code == "ai_timeout"
+    assert claude_cli.ClaudeProcessError.failure_code == "ai_other"
+    assert codex_cli.CodexUsageLimitError.failure_code == "ai_usage_limit"
+    assert codex_cli.CodexTimeoutError.failure_code == "ai_timeout"
+    assert agy_cli.AgyNotLoggedInError.failure_code == "ai_login"
+    assert agy_cli.AgyTimeoutError.failure_code == "ai_timeout"
+    assert agy_cli.AgyCliMissingError.failure_code == "ai_other"

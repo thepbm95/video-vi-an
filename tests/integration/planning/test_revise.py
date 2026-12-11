@@ -2,6 +2,7 @@
 issues) and keeps the old video's scenes available; a note is an owner wish for later scripts,
 not a rejection of the scenes it was written on."""
 
+import copy
 import uuid
 from pathlib import Path
 from typing import Any
@@ -14,10 +15,16 @@ from tests.helpers.scenes import make_factory, make_settings
 from tests.integration.planning.test_planning_flow import World, happy_client, timeline_for
 
 from vian_studio.config import Settings
-from vian_studio.domain.enums import ContentPillar, JobKind, JobStatus, ReviewDecision
+from vian_studio.domain.enums import (
+    ConceptStatus,
+    ContentPillar,
+    JobKind,
+    JobStatus,
+    ReviewDecision,
+)
 from vian_studio.jobs.runner import JobRunner
 from vian_studio.jobs.service import JobService
-from vian_studio.models import Job, RenderJob, Review, Timeline
+from vian_studio.models import Concept, Job, RenderJob, Review, Timeline
 from vian_studio.planning.prompts import REVISION_RULE, REVISION_WISH_RULE
 from vian_studio.planning.service import make_concept_generate_handler
 
@@ -200,3 +207,77 @@ def test_a_saved_draft_shows_its_formats_effects(world: World) -> None:
     tracks = draft.data["tracks"]
     assert all(text.get("animation") not in (None, "none") for text in tracks["text"])
     assert sum(1 for clip in tracks["video"] if clip.get("motion")) >= 3
+
+
+EDITED_NOTICE = "Bạn đã tự sửa nên AI không ghi đè."
+
+
+def test_an_automatic_revision_never_overwrites_an_edit_made_while_claude_wrote(
+    world: World,
+) -> None:
+    """K4 autorev: the person edits the draft (PATCH overlays) while the QC revision waits for
+    Claude. The rewrite was planned on the old version, so it is dropped, not saved over it."""
+    world.scenes(40)
+    client = happy_client()
+    first = world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    issues = [{"code": "hook_mismatch", "severity": "error", "message": "Hook không khớp hình"}]
+    JobService(world.factory).enqueue(
+        JobKind.CONCEPT_GENERATE,
+        {
+            "pillar": "food_craving",
+            "revision_of_timeline_id": str(first.id),
+            "revision_of_render_id": str(uuid.uuid4()),
+            "revision_depth": 1,
+            "qc_issues": issues,
+        },
+        dedupe_key=f"revision:{first.id}",
+    )
+    with world.factory() as session:
+        timelines_before = session.query(Timeline).count()
+
+    def person_edits_then_claude_answers(request: Any) -> dict[str, Any]:
+        with world.factory() as session:
+            row = session.get(Timeline, first.id)
+            assert row is not None
+            data = copy.deepcopy(row.data)
+            data["tracks"]["text"][0]["text"] = "Chữ người dùng vừa sửa"
+            row.data = data
+            session.commit()
+        return timeline_for(request)
+
+    client.queue(person_edits_then_claude_answers)
+
+    job = run(world, client)
+
+    assert job.status is JobStatus.FAILED
+    assert job.last_error == EDITED_NOTICE
+    with world.factory() as session:
+        assert session.query(Timeline).count() == timelines_before  # no rewrite was saved
+        kept = session.get(Timeline, first.id)
+        assert kept is not None
+        assert kept.data["tracks"]["text"][0]["text"] == "Chữ người dùng vừa sửa"
+        concept = session.get(Concept, uuid.UUID(str(first.data["concept_id"])))
+        assert concept is not None and concept.status is ConceptStatus.VALIDATED  # not stuck
+
+
+def test_an_automatic_revision_without_an_edit_still_saves_its_rewrite(world: World) -> None:
+    world.scenes(40)
+    client = happy_client()
+    first = world.service(client).create_draft(ContentPillar.FOOD_CRAVING)
+    JobService(world.factory).enqueue(
+        JobKind.CONCEPT_GENERATE,
+        {
+            "pillar": "food_craving",
+            "revision_of_timeline_id": str(first.id),
+            "revision_of_render_id": str(uuid.uuid4()),
+            "revision_depth": 1,
+            "qc_issues": [],
+        },
+        dedupe_key=f"revision:{first.id}",
+    )
+    client.queue(timeline_for)
+
+    job = run(world, client)
+
+    assert job.status is JobStatus.SUCCEEDED, job.last_error
+    assert job.result is not None and job.result["revision_of"] == str(first.id)

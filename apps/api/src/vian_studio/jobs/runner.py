@@ -24,8 +24,9 @@ from vian_studio.jobs.schemas import (
     WaitingJobError,
     availability_snapshot,
     became_available,
+    failure_code_of,
 )
-from vian_studio.jobs.service import WAIT_RESULT_KEY, JobService, wait_marker
+from vian_studio.jobs.service import ERROR_CODE_KEY, WAIT_RESULT_KEY, JobService, wait_marker
 from vian_studio.models import Job
 from vian_studio.models.base import utcnow
 
@@ -256,11 +257,13 @@ class JobRunner:
             waited = True
             self._record_wait(job, exc)
         except RetryableJobError as exc:
-            self._record_failure(job, str(exc), retryable=True)
+            self._record_failure(job, str(exc), retryable=True, code=failure_code_of(exc))
         except JobError as exc:
             if exc.notice:
                 logger.warning("job %s (%s) failed: %s", job.id, job.kind.value, exc)
-            self._record_failure(job, exc.notice or str(exc), retryable=False)
+            self._record_failure(
+                job, exc.notice or str(exc), retryable=False, code=failure_code_of(exc)
+            )
         except KeyboardInterrupt:
             self.service.release(job.id, self.worker_id)
             raise
@@ -287,7 +290,9 @@ class JobRunner:
             if woken:
                 logger.info("%s answers again: %d waiting job(s) run now", group, woken)
 
-    def _record_failure(self, job: Job, message: str, *, retryable: bool) -> None:
+    def _record_failure(
+        self, job: Job, message: str, *, retryable: bool, code: str | None = None
+    ) -> None:
         message = sanitize_error(message)
         retry_at = None
         if retryable and job.attempt < job.max_attempts:
@@ -300,7 +305,22 @@ class JobRunner:
                 job.id, self.worker_id, message, retry_at=retry_at, result=kept or None
             )
             return
+        if retry_at is None:
+            self._fail_for_good(job, message, code)
+            return
         self.service.fail(job.id, self.worker_id, message, retry_at=retry_at)
+
+    def _fail_for_good(self, job: Job, message: str, code: str | None) -> None:
+        """Terminal failure. A provider failure keeps its code as `error_code` in the job's
+        result; any older code is dropped, so a failed job never shows another failure's code."""
+        previous: dict[str, Any] = job.result if isinstance(job.result, dict) else {}
+        if code is None and ERROR_CODE_KEY not in previous:
+            self.service.fail(job.id, self.worker_id, message, retry_at=None)
+            return
+        stored = {k: v for k, v in previous.items() if k != ERROR_CODE_KEY}
+        if code is not None:
+            stored[ERROR_CODE_KEY] = code
+        self.service.fail(job.id, self.worker_id, message, retry_at=None, result=stored or None)
 
     def _record_wait(self, job: Job, exc: WaitingJobError) -> None:
         """Re-queue `job` at `exc.retry_at` (attempt not used), or fail it once the maximum wait
@@ -326,7 +346,7 @@ class JobRunner:
         )
         if now >= deadline:
             notice = sanitize_error(exc.expired_notice(self.max_wait))
-            self.service.fail(job.id, self.worker_id, notice, retry_at=None)
+            self._fail_for_good(job, notice, failure_code_of(exc))
             return
         retry_at = exc.retry_at if exc.retry_at.tzinfo else exc.retry_at.replace(tzinfo=UTC)
         run_at = min(max(retry_at, now), deadline)

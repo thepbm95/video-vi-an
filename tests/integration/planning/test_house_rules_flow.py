@@ -134,7 +134,7 @@ def test_overlapping_texts_of_a_legacy_format_are_trimmed_and_stored_without_a_s
 
     assert len(client.requests) == 2  # the concept, then one timeline; no repair
     text = timeline.data["tracks"]["text"]
-    assert (text[2]["start_ms"], text[2]["end_ms"]) == (24_000, 25_500)
+    assert (text[2]["start_ms"], text[2]["end_ms"]) == (24_000, 25_400)
     assert (text[1]["start_ms"], text[1]["end_ms"]) == (25_500, 28_000)  # the CTA, unchanged
     assert timeline.validation_report is not None
     assert timeline.validation_report["house_fixes"] == ["text_overlap_trimmed:overlay_2"]

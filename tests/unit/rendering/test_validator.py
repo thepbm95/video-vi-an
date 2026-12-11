@@ -20,7 +20,7 @@ from vian_studio.domain.enums import (
     SourceStatus,
 )
 from vian_studio.models import MusicAsset, RenderJob, Scene, SceneUsage, SourceVideo
-from vian_studio.planning.schemas import SceneBounds, TimelineDraft
+from vian_studio.planning.schemas import Annotation, Placement, SceneBounds, TimelineDraft
 from vian_studio.rendering.music import is_usable
 from vian_studio.rendering.subtitles import ApproxMeasure, TextLayouter
 from vian_studio.rendering.validator import TimelineValidator, ValidationReport
@@ -458,6 +458,188 @@ def test_text_outside_the_safe_zone_fails(validator: TimelineValidator, library:
     report = validator.validate(draft)
     flagged = [i for i in report.errors if i.code == "text_safe_zone"]
     assert [i.path for i in flagged] == ["tracks.text[1]"]
+
+
+def test_a_placed_text_is_checked_where_it_is_placed_and_turned(
+    validator: TimelineValidator, library: Library
+) -> None:
+    def flagged(placement: Placement | None) -> list[str]:
+        draft = make_draft(library.bounds).model_copy(deep=True)
+        draft.timeline.tracks.text[1] = draft.timeline.tracks.text[1].model_copy(
+            update={"text": "Cơm ngon", "placement": placement}
+        )
+        report = validator.validate(draft)
+        return [i.path for i in report.errors if i.code == "text_safe_zone"]
+
+    assert flagged(Placement(x=0.5, y=0.5)) == []
+    assert flagged(Placement(x=0.5, y=0.95)) == ["tracks.text[1]"]  # in the app's button area
+    # the flat block fits 260 px down; turned 30 degrees its box leaves the safe zone
+    assert flagged(Placement(x=0.5, y=260 / 1920)) == []
+    assert flagged(Placement(x=0.5, y=260 / 1920, rotation=30)) == ["tracks.text[1]"]
+    assert flagged(Placement(x=0.5, y=0.5, scale=0.5)) == ["tracks.text[1]"]  # under 48 px
+
+
+def test_with_text_looks_on_a_look_is_judged_by_its_picture_box(
+    settings: Settings, factory: sessionmaker[Session], library: Library
+) -> None:
+    """A long run of narrow letters: too wide for the plain block (ApproxMeasure), drawn as a
+    look it fits. With `render_text_looks` the validator judges the picture's box, as the
+    renderer draws it; a look that is not drawn (30 without a number) is still plain text."""
+    seed_snapshot(factory, [("Món không xuất hiện trong video", [])])
+
+    def flagged(looks: bool, look: str | None) -> list[str]:
+        checker = TimelineValidator(
+            settings.model_copy(update={"render_text_looks": looks}),
+            factory,
+            EvidenceResolver(settings, factory),
+            TextLayouter(ApproxMeasure()),
+        )
+        draft = make_draft(library.bounds).model_copy(deep=True)
+        draft.timeline.tracks.text[1] = draft.timeline.tracks.text[1].model_copy(
+            update={"text": "lì" * 16, "look": look}
+        )
+        report = checker.validate(draft)
+        return [i.path for i in report.errors if i.code == "text_safe_zone"]
+
+    assert flagged(False, "1") == ["tracks.text[1]"]  # looks off: drawn as plain text
+    assert flagged(True, "1") == []
+    assert flagged(True, "30") == ["tracks.text[1]"]  # no number to count up to: plain text
+    assert flagged(True, None) == ["tracks.text[1]"]
+
+
+def looks_on(
+    settings: Settings, factory: sessionmaker[Session], **fields: object
+) -> TimelineValidator:
+    return TimelineValidator(
+        settings.model_copy(update={"render_text_looks": True, **fields}),
+        factory,
+        EvidenceResolver(settings, factory),
+        TextLayouter(ApproxMeasure()),
+    )
+
+
+def test_a_label_look_needs_a_dish_the_clip_has_verified(
+    settings: Settings, factory: sessionmaker[Session], library: Library
+) -> None:
+    """16b and 16c say "new" or "special" about a dish: only over a clip whose dish a claim
+    verified against the approved menu. Without the flag a look is nothing to check."""
+    seed_snapshot(factory, [(DISH, [])], replace_approved=True)
+
+    def labelled(claims: list[dict[str, object]], look: str = "16b") -> TimelineDraft:
+        draft = make_draft(library.bounds, claims=claims).model_copy(deep=True)
+        text = draft.timeline.tracks.text
+        text[0] = text[0].model_copy(update={"look": look})  # the hook, over the first clip
+        return draft
+
+    checker = looks_on(settings, factory)
+    verified = checker.validate(labelled([dish_claim(library)]))
+    assert verified.ok and not [i for i in verified.warnings if i.code.startswith("look_")]
+
+    for look in ("16b", "16c"):
+        bare = checker.validate(labelled([], look))
+        (issue,) = [i for i in bare.errors if i.code == "look_label_unverified"]
+        assert issue.path == "tracks.text[0]" and not bare.ok
+
+    # a dish the menu no longer has: the claim fails, so the render is blocked all the same
+    seed_snapshot(factory, [("Thịt kho tàu", [])], replace_approved=True)
+    assert not checker.validate(labelled([dish_claim(library)])).ok
+
+    other = looks_on(settings, factory, render_text_looks=False)
+    assert other.validate(labelled([])).ok  # looks off: the label is not drawn, nothing to judge
+
+
+def test_costly_looks_over_the_cap_are_a_warning_never_an_error(
+    settings: Settings, factory: sessionmaker[Session], library: Library
+) -> None:
+    seed_snapshot(factory, [("Món không xuất hiện trong video", [])])
+    draft = make_draft(library.bounds).model_copy(deep=True)
+    text = draft.timeline.tracks.text
+    text[0] = text[0].model_copy(update={"look": "11"})
+    text[1] = text[1].model_copy(update={"look": "20"})
+
+    report = looks_on(settings, factory).validate(draft)
+    assert report.ok
+    (issue,) = [i for i in report.warnings if i.code == "look_cost_capped"]
+    assert issue.path == "tracks.text[1]" and "look 20" in issue.message
+    two = looks_on(settings, factory, render_expensive_looks=2).validate(draft)
+    assert not [i for i in two.warnings if i.code == "look_cost_capped"]
+    asked = draft.model_copy(deep=True)
+    asked.timeline.tracks.text[1] = text[1].model_copy(update={"animation": "fade"})
+    assert not [
+        i for i in looks_on(settings, factory).validate(asked).warnings
+        if i.code == "look_cost_capped"
+    ]  # fmt: skip
+
+
+def test_a_text_of_a_person_brings_the_cap_of_costly_looks_to_two(
+    settings: Settings, factory: sessionmaker[Session], library: Library
+) -> None:
+    seed_snapshot(factory, [("Món không xuất hiện trong video", [])])
+    draft = make_draft(library.bounds).model_copy(deep=True)
+    text = draft.timeline.tracks.text
+    text[0] = text[0].model_copy(update={"look": "11"})
+    text[1] = text[1].model_copy(update={"look": "20", "origin": "user"})
+    report = looks_on(settings, factory).validate(draft)
+    assert report.ok and not [i for i in report.warnings if i.code == "look_cost_capped"]
+    text.append(text[0].model_copy(update={"look": "23", "start_ms": 3000, "end_ms": 4000}))
+    (issue,) = [
+        i for i in looks_on(settings, factory).validate(draft).warnings
+        if i.code == "look_cost_capped"
+    ]  # fmt: skip
+    assert issue.path == "tracks.text[2]" and "at most 2" in issue.message
+
+
+def test_a_ring_or_arrow_is_a_warning_when_it_is_not_drawn_never_an_error(
+    settings: Settings, factory: sessionmaker[Session], library: Library
+) -> None:
+    seed_snapshot(factory, [("Món không xuất hiện trong video", [])])
+    draft = make_draft(library.bounds).model_copy(deep=True)
+    clips = draft.timeline.tracks.video
+    ring = {"kind": "ring", "placement": {"x": 0.5, "y": 0.5}}
+    outside = {"kind": "ring", "placement": {"x": 0.02, "y": 0.5}}
+    clips[1] = clips[1].model_copy(update={"annotations": [Annotation.model_validate(ring)]})
+    clips[2] = clips[2].model_copy(update={"annotations": [Annotation.model_validate(outside)]})
+    on = looks_on(settings, factory).validate(draft)
+    assert on.ok
+    (issue,) = [i for i in on.warnings if i.code == "annotation_skipped"]
+    assert issue.path == "tracks.video[2].annotations[0]" and "safe zone" in issue.message
+    off = looks_on(settings, factory, render_text_looks=False).validate(draft)
+    assert off.ok and [i.code for i in off.warnings if i.code.startswith("annotation_")] == [
+        "annotation_not_drawn"
+    ]
+    plain = looks_on(settings, factory).validate(make_draft(library.bounds))
+    assert not [i for i in plain.warnings if i.code.startswith("annotation_")]
+
+
+def test_two_texts_drawn_over_each_other_are_warned_not_blocked(
+    settings: Settings, factory: sessionmaker[Session], library: Library
+) -> None:
+    """T-collide: texts shown together whose boxes meet; with the looks on only the pair that the
+    renderer cannot part (a person's texts), with them off every pair that meets."""
+    seed_snapshot(factory, [("Món không xuất hiện trong video", [])])
+    draft = make_draft(library.bounds).model_copy(deep=True)
+    hook, cta = draft.timeline.tracks.text
+    colliding = [
+        hook.model_copy(update={"end_ms": 2_000}),
+        cta.model_copy(update={"start_ms": 300, "end_ms": 2_500, "position": "top"}),
+    ]
+    draft.timeline.tracks.text[:] = colliding
+    off = looks_on(settings, factory, render_text_looks=False).validate(draft)
+    (issue,) = [i for i in off.warnings if i.code == "text_overlap"]
+    assert off.ok and issue.severity == "warning" and issue.path == "tracks.text[1]"
+    assert "Chữ chồng lên chữ khác" in issue.message
+    on = looks_on(settings, factory).validate(draft)  # the renderer moves the later text apart
+    assert on.ok and not [i for i in on.warnings if i.code == "text_overlap"]
+    mine = [t.model_copy(update={"origin": "user"}) for t in colliding]
+    draft.timeline.tracks.text[:] = mine  # a person's texts stay where they are
+    stuck = looks_on(settings, factory).validate(draft)
+    assert stuck.ok and [i.code for i in stuck.warnings if i.code == "text_overlap"] == [
+        "text_overlap"
+    ]
+    apart = make_draft(library.bounds)
+    assert not [
+        i for i in looks_on(settings, factory).validate(apart).warnings if i.code == "text_overlap"
+    ]
 
 
 def test_voiceover_limits_are_enforced_again_at_render_time(

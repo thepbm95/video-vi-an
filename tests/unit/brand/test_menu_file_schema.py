@@ -76,32 +76,32 @@ def test_names_are_normalized_to_nfc_and_single_spaces() -> None:
 def test_refuses_file_still_needing_owner_review(flag: Any) -> None:
     data = _mutated(lambda d: d.update(needs_owner_review=flag))
 
-    with pytest.raises(MenuImportRefused, match="needs_owner_review"):
+    with pytest.raises(MenuImportRefused, match="chưa được chủ quán duyệt"):
         _parse(data)
 
 
 def test_refuses_file_without_review_flag() -> None:
     data = _mutated(lambda d: d.pop("needs_owner_review"))
 
-    with pytest.raises(MenuImportRefused, match="needs_owner_review"):
+    with pytest.raises(MenuImportRefused, match="chưa được chủ quán duyệt"):
         _parse(data)
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_refuses_missing_owner_approval_date(value: Any) -> None:
     data = _mutated(lambda d: d.update(owner_approved_on=value))
-    with pytest.raises(MenuImportRefused, match="owner_approved_on"):
+    with pytest.raises(MenuImportRefused, match="ngày chủ quán duyệt"):
         _parse(data)
 
     missing = _mutated(lambda d: d.pop("owner_approved_on"))
-    with pytest.raises(MenuImportRefused, match="owner_approved_on"):
+    with pytest.raises(MenuImportRefused, match="ngày chủ quán duyệt"):
         _parse(missing)
 
 
 def test_refuses_unconfirmed_aliases() -> None:
     data = _mutated(lambda d: d.update(aliases_to_confirm=["Gỏi cuốn"]))
 
-    with pytest.raises(MenuImportRefused, match="aliases_to_confirm"):
+    with pytest.raises(MenuImportRefused, match="tên gọi chưa xác nhận"):
         _parse(data)
 
 
@@ -157,7 +157,7 @@ def test_invalid_structure_is_rejected(mutate: Any) -> None:
     ],
 )
 def test_duplicate_names_and_aliases_are_rejected(mutate: Any) -> None:
-    with pytest.raises(MenuImportError, match="duplicate"):
+    with pytest.raises(MenuImportError, match="trùng tên món"):
         _parse(_mutated(mutate))
 
 

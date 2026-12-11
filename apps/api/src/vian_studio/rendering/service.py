@@ -34,6 +34,7 @@ import logging
 import os
 import shutil
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -45,10 +46,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from vian_studio.brand.restaurant import load_restaurant_info, map_file
 from vian_studio.config import Settings, resolve_under_data_root
-from vian_studio.domain.enums import RenderStatus, TimelineValidationStatus
+from vian_studio.domain.enums import RenderStatus, SourceOrigin, TimelineValidationStatus
 from vian_studio.domain.errors import InvalidMediaError, NotFoundError, UnsafePathError
+from vian_studio.domain.fingerprint import timeline_fingerprint
 from vian_studio.intelligence.corrections import removed_by_scene, strip_dishes
 from vian_studio.intelligence.dish_labels import owner_dishes_by_ref
+from vian_studio.intelligence.regions import needs_lid_time
+from vian_studio.intelligence.scene_motion import window_camera_motion
 from vian_studio.jobs.runner import sanitize_error
 from vian_studio.jobs.schemas import JobError, RetryableJobError
 from vian_studio.media.ffmpeg import (
@@ -68,12 +72,15 @@ from vian_studio.planning.schemas import (
     PlanningContext,
     SceneBounds,
     TimelineDraft,
+    animated_scene_min_ms,
     validate_output,
 )
 from vian_studio.planning.schemas import Timeline as SchemaTimeline
 from vian_studio.rendering.audio_policy import music_asset_id
+from vian_studio.rendering.edge_black import leading_black_ms, trailing_black_ms
 from vian_studio.rendering.end_card import EndCardContent, content_from_info
 from vian_studio.rendering.filtergraph import (
+    SCENE_EDGE_GUARD_MS,
     ClipAsset,
     FfmpegPlan,
     FilterGraphBuilder,
@@ -85,8 +92,12 @@ from vian_studio.rendering.filtergraph import (
     scene_read_bounds,
 )
 from vian_studio.rendering.music import MusicLibrary
+from vian_studio.rendering.region_avoid import FrameRegions, scene_region_assets
+from vian_studio.rendering.source_text import SourceBox, keyframe_size, scene_source_boxes
 from vian_studio.rendering.subtitles import find_font
 from vian_studio.rendering.text_snapshot import render_text_snapshot
+from vian_studio.rendering.threejs.graph import SceneCues, color_issue, heavy_text, scene_cues
+from vian_studio.rendering.threejs.layers import has_3d, render_layers
 from vian_studio.rendering.validator import (
     SceneRow,
     TimelineValidator,
@@ -121,6 +132,22 @@ _MAX_SCHEMA_ISSUES = 20
 END_CARD_MISSING_WARNING = (
     "end_card_skipped: chưa nhập Thông tin nhà hàng (Cài đặt) nên video không có thẻ kết thúc"
 )
+
+
+END_CARD_PLACE_CARD_WARNING = (
+    "end_card_place_card: cảnh cuối đã là thẻ địa chỉ quán nên không thêm thẻ kết thúc thường nữa"
+)
+PLACE_CARD_TEMPLATE = "place_card"  # animated template of the address card (rendering/threejs)
+
+
+def _ends_with_place_card(timeline: SchemaTimeline, rows: Mapping[str, SceneRow]) -> bool:
+    """The last clip is a scene of an animated address card (`extracted_meta["animated"]`)."""
+    clips = timeline.tracks.video
+    row = rows.get(clips[-1].scene_id) if clips else None
+    if row is None or row.source.origin != SourceOrigin.ANIMATED.value:
+        return False
+    animated = (row.source.extracted_meta or {}).get("animated")
+    return isinstance(animated, Mapping) and animated.get("template") == PLACE_CARD_TEMPLATE
 
 
 class RenderError(JobError):
@@ -300,7 +327,17 @@ class RenderService:
             pillar=str(data.get("pillar")),
             scenes={
                 scene_id: SceneBounds(
-                    row.scene.start_ms, row.scene.end_ms, str(row.scene.source_video_id)
+                    row.scene.start_ms,
+                    row.scene.end_ms,
+                    str(row.scene.source_video_id),
+                    animated_scene_min_ms(
+                        row.source.origin,
+                        row.scene.start_ms,
+                        row.scene.end_ms,
+                        source_duration_ms=row.source.duration_ms,
+                        extracted_meta=row.source.extracted_meta,
+                        ocr_text=scene_clip_text(None, row.scene.ocr) or None,
+                    ),
                 )
                 for scene_id, row in rows.items()
             },
@@ -370,8 +407,9 @@ class RenderService:
                 session.flush()
             timeline = session.get(Timeline, timeline_id)
             current_text = render_text_snapshot(timeline.data if timeline else None)
+            current_data = timeline_fingerprint(timeline.data if timeline else None)
             if new_attempt:  # nothing of the last attempt stays
-                target.qc_report = {"rendered_text": current_text}
+                target.qc_report = {"rendered_text": current_text, "rendered_data": current_data}
                 target.output_path = None
                 stale_final = (
                     render_dir(self.settings, target.id) / _FILE_NAMES[RenderQuality.REVIEW]
@@ -381,6 +419,7 @@ class RenderService:
                 prev_qc = dict(target.qc_report or {})
                 if "rendered_text" not in prev_qc:
                     prev_qc["rendered_text"] = current_text
+                prev_qc["rendered_data"] = current_data  # this render is made of the data now
                 target.qc_report = prev_qc
             target.status = (
                 RenderStatus.RENDERING_PREVIEW
@@ -450,9 +489,25 @@ class RenderService:
         temp = directory / f".{_FILE_NAMES[quality]}.{token}.tmp.mp4"
         final = directory / _FILE_NAMES[quality]
         try:
+            assets = resolved.assets
+            if self.settings.render_threejs and has_3d(draft):  # 3D layers first (task J2)
+                layers = render_layers(
+                    self.settings,
+                    self.builder,
+                    draft,
+                    assets,
+                    work / "3d",
+                    ffmpeg=self.tools.ffmpeg,
+                )
+                assets = replace(assets, threejs=layers.layers)
+                resolved.warnings += layers.warnings
+                for effect, clip, spent, software in layers.timings:
+                    logger.info("3D %s clip %d: %d ms%s", effect, clip, spent, software * " (sw)")
+                for effect, clip in layers.cached:
+                    logger.info("3D %s clip %d: read back from the cache", effect, clip)
             plan = self.builder.build(
                 draft,
-                resolved.assets,
+                assets,
                 quality=quality,
                 ffmpeg=self.tools.ffmpeg,
                 output=temp,
@@ -514,6 +569,12 @@ class RenderService:
             rows = load_scene_rows(session, timeline.scene_ids)
         clips: dict[str, ClipAsset] = {}
         probed: dict[Path, MediaInfo] = {}
+        # per source file: the black it opens on / ends on (probed only for a scene at that edge)
+        lead_black: dict[Path, int] = {}
+        tail_black: dict[Path, int] = {}
+        infos: dict[str, MediaInfo] = {}  # per scene: its source's picture size (3D cues)
+        color_off: dict[str, str] = {}  # per scene: why its source is not BT.709 (3D)
+        ocr_scenes: set[str] = set()  # scenes with text burned in: no swirl (3D)
         # only the scenes of a warm_bloom clip are measured for brightness (bloom_strength)
         bloom_scenes = {c.scene_id for c in timeline.tracks.video if c.look == "warm_bloom"}
         for scene_id in timeline.scene_ids:  # clips and panels
@@ -529,6 +590,11 @@ class RenderService:
                         f"the source of scene {scene_id!r} is unreadable: {exc}"
                     ) from exc
             info = probed[path]
+            infos[scene_id] = info
+            if self.settings.render_threejs and (colour := color_issue(info)) is not None:
+                color_off[scene_id] = colour  # no 3D site is cut from it (J2-fix)
+            if self.settings.render_threejs and heavy_text(row.scene.ocr, self._keyframe_size):
+                ocr_scenes.add(scene_id)  # enough burned-in text that swirl smears it
             # What of the scene may be read: its bounds less the edge guard (the analysis proxy's
             # frame grid is not the file's, so a neighbouring shot may begin or end a fraction of
             # a frame inside the recorded boundary), never past the source (as recorded, and as
@@ -537,8 +603,17 @@ class RenderService:
             lengths = [info.video_duration_ms or info.duration_ms]
             if row.source.duration_ms is not None:
                 lengths.append(row.source.duration_ms)
+            file_end = min(lengths)
+            if row.scene.start_ms == 0 and path not in lead_black:
+                lead_black[path] = leading_black_ms(self.tools.ffmpeg, path)
+            if row.scene.end_ms >= file_end - SCENE_EDGE_GUARD_MS and path not in tail_black:
+                tail_black[path] = trailing_black_ms(self.tools.ffmpeg, path, file_end)
             readable_from, readable_until = scene_read_bounds(
-                row.scene.start_ms, row.scene.end_ms, min(lengths)
+                row.scene.start_ms,
+                row.scene.end_ms,
+                file_end,
+                lead_black.get(path, 0),
+                tail_black.get(path, 0),
             )
             mean_luma, clipped_share = (
                 self._scene_luma(row.scene) if scene_id in bloom_scenes else (None, None)
@@ -552,18 +627,118 @@ class RenderService:
         if music_id is not None:
             asset = self.music.approved(music_id)
             music = MusicInput(self.music.audio_file(asset), asset.duration_ms)
-        resolved = _Resolved(RenderAssets(clips, None, music, find_font(self.settings)))
-        card = self._end_card(timeline, resolved.warnings)
+        source_text: dict[str, tuple[SourceBox, ...]] = {}
+        dish_focus: dict[str, tuple[float, float]] = {}
+        region_avoid: dict[str, FrameRegions] = {}
+        steam_focus: dict[str, tuple[float, float]] = {}
+        lid_time_scenes = frozenset(
+            scene_id for scene_id, row in rows.items() if needs_lid_time(row.scene.regions)
+        )
+        sizes: dict[str, tuple[int, int] | None] = {}
+        for scene_id in timeline.scene_ids:
+            if (row := rows.get(scene_id)) is None:
+                continue
+            if self.settings.render_text_looks:  # text that keeps clear of the clip's own text
+                found = scene_source_boxes(row.scene.ocr, self.settings, sizes)
+                if found:
+                    source_text[scene_id] = found
+            known = scene_region_assets(row.scene.regions, self.settings, sizes)  # R3
+            if known.dish is not None:
+                dish_focus[scene_id] = known.dish  # text keeps off the dish; a zoom aims at it
+            if known.avoid is not None:
+                region_avoid[scene_id] = known.avoid  # ... and off the dishes and the faces
+            if known.steam is not None:
+                steam_focus[scene_id] = known.steam  # steam over the pot's mouth or the dish
+        cues: dict[str, SceneCues] = {}
+        if self.settings.render_threejs:  # what the 3D overlays may draw on (fire, steam)
+            for clip in timeline.tracks.video:
+                row = rows.get(clip.scene_id)
+                if clip.overlay_3d is None or row is None or clip.scene_id in cues:
+                    continue
+                info = infos[clip.scene_id]
+                lid_given = any(
+                    c.scene_id == clip.scene_id
+                    and c.overlay_3d == "steam3"
+                    and c.steam_open_ms is not None
+                    for c in timeline.tracks.video
+                )
+                cue = scene_cues(
+                    row.scene.regions,
+                    info.display_width,
+                    info.display_height,
+                    row.scene.start_ms,
+                    lid_given=lid_given,
+                )
+                if clip.overlay_3d == "logo3d":  # the logo keeps off the clip's own text
+                    found = source_text.get(clip.scene_id) or scene_source_boxes(
+                        row.scene.ocr, self.settings, {}
+                    )
+                    rows_px = tuple((top, bottom) for _, top, _, bottom in found)
+                    if rows_px:
+                        cue = replace(cue or SceneCues(), text_rows=rows_px)
+                if cue is not None:
+                    cues[clip.scene_id] = cue
+        resolved = _Resolved(
+            RenderAssets(
+                clips,
+                None,
+                music,
+                find_font(self.settings),
+                source_text=source_text,
+                dish_focus=dish_focus,
+                region_avoid=region_avoid,
+                steam_focus=steam_focus,
+                lid_time_scenes=lid_time_scenes,
+                scene_cues=cues,
+                color_off=color_off,
+                ocr_scenes=frozenset(ocr_scenes),
+                steam_motion=self._steam_motion(timeline, rows, clips),
+            )
+        )
+        card = self._end_card(timeline, rows, resolved.warnings)
         resolved.assets = replace(resolved.assets, end_card=card)
         voice = self._voiceover(draft, rows, voiceover_audio, resolved.warnings)
         if voice is not None:
             asset_row, use = voice
             resolved.voiceover = use
-            resolved.assets = RenderAssets(
-                clips, VoiceoverAsset(audio_file(self.settings, asset_row), use.duration_ms), music,
-                resolved.assets.font, card,
-            )  # fmt: skip
+            resolved.assets = replace(
+                resolved.assets,
+                voiceover=VoiceoverAsset(audio_file(self.settings, asset_row), use.duration_ms),
+            )
         return resolved
+
+    def _keyframe_size(self, relative: str) -> tuple[int, int] | None:
+        return keyframe_size(relative, self.settings)
+
+    def _steam_motion(
+        self, timeline: SchemaTimeline, rows: Mapping[str, Any], clips: Mapping[str, ClipAsset]
+    ) -> dict[int, float]:
+        """How much the picture moves over the steam window of each clip with steam (2D, or steam3
+        with `render_threejs` on) whose scene has regions: over STEAM_MAX_CAMERA_MOTION the
+        builder draws no steam there (J2-fix round 3). Not measured (no regions, or the decode
+        fails): left out, the steam is placed as before."""
+        motions: dict[int, float] = {}
+        for index, clip in enumerate(timeline.tracks.video):
+            wants = clip.steam or (self.settings.render_threejs and clip.overlay_3d == "steam3")
+            row = rows.get(clip.scene_id)
+            if not wants or row is None or row.scene.regions is None:
+                continue
+            opened = clip.steam_open_ms or 0
+            seconds = min(clip.duration_ms - opened, self.settings.regions_motion_max_s * 1000)
+            if seconds <= 0:
+                continue
+            try:
+                motions[index] = window_camera_motion(
+                    run_tool,
+                    self.tools.ffmpeg,
+                    clips[clip.scene_id].source,
+                    (clip.source_in_ms + opened) / 1000,
+                    seconds / 1000,
+                    self.settings.regions_motion_fps,
+                )
+            except (MediaCommandError, MediaToolTimeoutError, OSError, ValueError) as exc:
+                logger.warning("steam: camera motion of clip %d not measured: %s", index, exc)
+        return motions
 
     def _scene_luma(self, scene: Scene) -> tuple[float | None, float | None]:
         """(mean luma 0-255, share of clipped-white pixels) of the scene's keyframes. Without a
@@ -582,12 +757,18 @@ class RenderService:
             return float(stored) * 255.0, None
         return None, None
 
-    def _end_card(self, timeline: SchemaTimeline, warnings: list[str]) -> EndCardContent | None:
+    def _end_card(
+        self, timeline: SchemaTimeline, rows: Mapping[str, SceneRow], warnings: list[str]
+    ) -> EndCardContent | None:
         """The end card's content when the timeline asks for one: the saved restaurant info, the
         saved invitation else the script's CTA. No info: no card and a warning, never an error.
         (Info that does not fit the card is handled by `FilterGraphBuilder`: invitation first,
-        then the card, with the same warning code.)"""
+        then the card, with the same warning code.) A timeline whose last clip is already the
+        animated address card gets no second card (a mild warning says why)."""
         if not timeline.end_card:
+            return None
+        if _ends_with_place_card(timeline, rows):
+            warnings.append(END_CARD_PLACE_CARD_WARNING)
             return None
         with self.factory() as session:
             info = load_restaurant_info(session)

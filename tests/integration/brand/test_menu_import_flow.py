@@ -243,7 +243,7 @@ def test_invalid_file_is_rejected_and_keeps_the_active_snapshot(
     bad["items"].append(dict(bad["items"][1]))  # duplicate name
     bad_path = _write(tmp_path / "bad.json", bad)
 
-    with pytest.raises(MenuImportError, match="duplicate"):
+    with pytest.raises(MenuImportError, match="trùng tên món"):
         service.import_menu_file(bad_path, reviewer="owner")
 
     assert _statuses(factory) == {first.id: BrandSnapshotStatus.APPROVED}

@@ -13,8 +13,9 @@ import {
 } from "@/lib/api";
 import { usePoll } from "@/lib/usePoll";
 import { useElapsedSeconds } from "@/lib/useElapsedSeconds";
-import { isClaudeWaiting, isJobFinished } from "@/lib/jobs";
-import { formatWait, friendlyError, friendlyJobError, type FriendlyMessage } from "@/lib/labels";
+import { isAiWaiting, isJobFinished } from "@/lib/jobs";
+import { formatWait, friendlyError, type FriendlyMessage } from "@/lib/labels";
+import { aiFailureMessage, useAiProvider } from "@/lib/aiProvider";
 import {
   arrangeSections,
   countByFilter,
@@ -107,7 +108,7 @@ export default function StepIdeas({ jobId, conceptId, onScriptQueued, onOpenScri
   }, [load]);
 
   const fetchJob = useCallback(async () => {
-    if (!jobId) throw new Error("no job");
+    if (!jobId) throw new Error("Chưa có việc nào để theo dõi.");
     try {
       return await getJobDetail(jobId);
     } catch (err) {
@@ -118,12 +119,13 @@ export default function StepIdeas({ jobId, conceptId, onScriptQueued, onOpenScri
   const poll = usePoll<JobOut>(jobId, fetchJob, isJobFinished, IDEAS_POLL_MS);
   // usePoll keeps the previous key's data for one render after the key changes: never act on another job's result.
   const job = poll.data && poll.data.id === jobId ? poll.data : null;
+  const provider = useAiProvider(Boolean(job?.error_code));
   // Same gate as `job`: an error of a previous job is never shown for the current one.
   const pollFailed = Boolean(poll.error) && pollErrorJobId === jobId;
   const running = Boolean(jobId) && !pollFailed && (!job || !isJobFinished(job));
   const failed = Boolean(job && (job.status === "failed" || job.status === "cancelled"));
-  // Queued until Claude is usable again (account switch, usage limit): polling goes on meanwhile.
-  const claudeWait = running && job && isClaudeWaiting(job) ? job : null;
+  // Queued until the AI is usable again (account switch, usage limit): polling goes on meanwhile.
+  const aiWait = running && job && isAiWaiting(job) ? job : null;
   const elapsed = useElapsedSeconds(running && job ? job.created_at : null);
 
   // A script job that failed or was cancelled frees its idea card (the "Viết kịch bản" button comes back).
@@ -163,7 +165,7 @@ export default function StepIdeas({ jobId, conceptId, onScriptQueued, onOpenScri
     try {
       const next = await retryJob(jobId);
       if (next.id !== jobId && onRetried) onRetried(next);
-      else poll.restart(); // the same job was run again (waiting for Claude): ask it again
+      else poll.restart(); // the same job was run again (waiting for the AI): ask it again
     } catch (err) {
       // The worker already took this job: it is running, so ask again instead of showing an error.
       if (isJobActive(err)) poll.restart();
@@ -244,9 +246,9 @@ export default function StepIdeas({ jobId, conceptId, onScriptQueued, onOpenScri
     <section className="space-y-5">
       {variant === "step" && <h2 className="text-lg font-bold text-white">Chọn ý tưởng</h2>}
 
-      {claudeWait && <ClaudeWaitNotice jobs={[claudeWait]} onRetried={poll.restart} />}
+      {aiWait && <ClaudeWaitNotice jobs={[aiWait]} onRetried={poll.restart} />}
 
-      {running && !claudeWait && (
+      {running && !aiWait && (
         <div role="status" className="p-4 rounded-2xl bg-slate-900 border border-orange-500/30 space-y-2">
           <p className="text-sm font-semibold text-orange-300 flex items-center gap-2">
             <RefreshCw className="w-4 h-4 animate-spin" aria-hidden />
@@ -272,13 +274,13 @@ export default function StepIdeas({ jobId, conceptId, onScriptQueued, onOpenScri
 
       {failed && job && (
         <div className="space-y-2">
-          <Notice message={friendlyJobError(job, "AI chưa làm xong việc này. Bấm “Thử lại”.")} />
+          <Notice message={aiFailureMessage(provider, job, "AI chưa làm xong việc này. Bấm “Thử lại”.")} />
           <button
             type="button"
             onClick={retry}
             disabled={retrying}
             aria-busy={retrying}
-            className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold disabled:opacity-50"
+            className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold disabled:opacity-[0.48]"
           >
             Thử lại
           </button>

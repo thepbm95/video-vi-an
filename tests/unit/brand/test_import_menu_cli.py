@@ -86,7 +86,7 @@ def test_cli_refuses_unreviewed_menu(tmp_path: Path, capsys: pytest.CaptureFixtu
 
     captured = capsys.readouterr()
     assert code == 2
-    assert "needs_owner_review" in captured.err
+    assert "chưa được chủ quán duyệt" in captured.err
     assert _snapshots(tmp_path) == []
 
 

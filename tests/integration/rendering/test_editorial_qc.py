@@ -1,5 +1,6 @@
 """Editorial QC through a scripted Claude client: no CLI, no network, no API key."""
 
+import copy
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,7 @@ from vian_studio.domain.enums import (
     RenderStatus,
     ReviewDecision,
 )
+from vian_studio.domain.fingerprint import timeline_fingerprint
 from vian_studio.jobs.schemas import JobError
 from vian_studio.jobs.service import JobService
 from vian_studio.media.ffmpeg import resolve_tools
@@ -303,6 +305,55 @@ def test_a_lost_enqueue_is_completed_on_the_next_run_without_a_new_claude_call(
     env.service.check(env.render_id)
     assert len(revision_jobs(env)) == 1 and len(env.client.requests) == 1
     env.service.check(env.render_id)
+    assert len(revision_jobs(env)) == 1
+
+
+def set_rendered_data(env: Env, data: Any) -> None:
+    """The render as its start recorded it: the fingerprint of the draft data it was made from."""
+    with env.factory() as session:
+        render = session.get(RenderJob, env.render_id)
+        assert render is not None
+        render.qc_report = {**(render.qc_report or {}), "rendered_data": timeline_fingerprint(data)}
+        session.commit()
+
+
+def test_a_person_edit_after_the_render_stops_the_automatic_revision(tmp_path: Path) -> None:
+    """K4 autorev: the draft changed after its render was made (PATCH overlays), so Claude's
+    "revise" is about the older version: no automatic revision; a person decides."""
+    env = make_env(tmp_path)
+    with env.factory() as session:
+        timeline = session.get(Timeline, env.timeline_id)
+        assert timeline is not None
+        set_rendered_data(env, timeline.data)
+        data = copy.deepcopy(timeline.data)
+        data["tracks"]["text"][0]["text"] = "Chữ sửa sau khi dựng"
+        timeline.data = data
+        session.commit()
+    env.client.queue(verdict("revise", ISSUE))
+
+    result = env.service.check(env.render_id)
+
+    assert result.decision == "revise"  # Claude's verdict is kept as it is
+    row = render_row(env)
+    assert row.status is RenderStatus.AWAITING_HUMAN_REVIEW
+    assert revision_jobs(env) == []
+    assert row.qc_report is not None
+    disposition = row.qc_report["editorial"]["disposition"]
+    assert disposition["action"] == "awaiting_human_review"
+    assert "sau khi dựng" in disposition["warning"]
+
+
+def test_an_unchanged_draft_still_gets_its_automatic_revision(tmp_path: Path) -> None:
+    env = make_env(tmp_path)
+    with env.factory() as session:
+        timeline = session.get(Timeline, env.timeline_id)
+        assert timeline is not None
+        set_rendered_data(env, timeline.data)
+    env.client.queue(verdict("revise", ISSUE))
+
+    env.service.check(env.render_id)
+
+    assert render_row(env).status is RenderStatus.REVISION_REQUESTED
     assert len(revision_jobs(env)) == 1
 
 

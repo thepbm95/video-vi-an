@@ -150,7 +150,7 @@ export default function ClipPicker({ initial, onDone, onCancel }: ClipPickerProp
                     )}
                     <span className="truncate">{name}</span>
                   </label>
-                  <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                  <span className="text-xs text-slate-400 whitespace-nowrap">
                     {`Nhập ${formatStamp(source.created_at)} · ${source.scene_count ?? 0} cảnh`}
                   </span>
                 </li>

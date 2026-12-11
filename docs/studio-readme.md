@@ -83,3 +83,16 @@ Hoặc gửi nội dung file bằng `POST /api/brand/menu` khi đã đăng nhậ
 - `docs/`:
   - `operations.md`: Hướng dẫn vận hành, bảo trì, xử lý sự cố.
   - `handoff.md`: Tài liệu kỹ thuật, sơ đồ module và điểm mở rộng an toàn.
+
+---
+
+## 4. Lệnh bảo trì (`quet-lai-kho`)
+
+Quét lại OCR dày (nhiều khung/cảnh từ file gốc/proxy, ngưỡng 0.2) và dò vùng (`regions`) cho toàn bộ kho cảnh đang có; dừng giữa chừng và chạy tiếp được:
+
+```powershell
+uv run python -m vian_studio.intelligence.rescan_library --dry-run
+uv run python -m vian_studio.intelligence.rescan_library
+```
+
+Tuỳ chọn chính: `--only ocr|regions`, `--source <id>`, `--limit N`, `--ocr-min-confidence 0.2`, `--no-only-missing`. Tiến trình ghi ra stdout và `<data_root>/logs/`.

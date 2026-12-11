@@ -10,6 +10,8 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Request
 from sqlalchemy.orm import Session, sessionmaker
 
+from vian_studio.ai.base import AiProvider, ProviderMissing
+from vian_studio.ai.factory import build_provider, settings_with_ai_provider
 from vian_studio.api.audit import AuditService
 from vian_studio.api.auth import Principal
 from vian_studio.api.errors import ApiError
@@ -90,5 +92,17 @@ def get_review_service(
     )
 
 
+def get_ai_provider(settings: SettingsDep, factory: FactoryDep) -> AiProvider:
+    """The AI adapter in force (the owner's stored pick, else the environment's), for a route that
+    asks it something itself (3D suggestions, J3). Building it makes no call; tests override it."""
+    try:
+        return build_provider(settings_with_ai_provider(settings, factory), role="planner")
+    except ProviderMissing as exc:
+        raise ApiError(
+            503, "ai_missing", "Chưa dùng được công cụ AI trên máy này. Hãy kiểm tra mục Cài đặt."
+        ) from exc
+
+
 SceneSearchDep = Annotated[SceneSearchService, Depends(get_scene_search)]
+AiProviderDep = Annotated[AiProvider, Depends(get_ai_provider)]
 ReviewsDep = Annotated[ReviewService, Depends(get_review_service)]

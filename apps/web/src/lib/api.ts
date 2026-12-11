@@ -22,6 +22,15 @@ export type GenerateIn = components["schemas"]["GenerateIn"];
 export type SourceScopeIn = components["schemas"]["SourceScopeIn"];
 export type VideoFormat = NonNullable<GenerateIn["format"]>;
 export type ConceptApproveIn = components["schemas"]["ConceptApproveIn"];
+// Bảng phân cảnh của ý tưởng và kiểm kho cảnh (giai đoạn B: S4, I4).
+export type StoryboardOut = components["schemas"]["StoryboardOut"];
+export type StoryboardShotOut = components["schemas"]["StoryboardShotOut"];
+export type StoryboardCoverageOut = components["schemas"]["StoryboardCoverageOut"];
+export type StoryboardReviewIn = components["schemas"]["StoryboardReviewIn"];
+export type ShotReviewIn = components["schemas"]["ShotReviewIn"];
+export type CoverageStateOut = components["schemas"]["CoverageStateOut"];
+export type CoverageResolutionOut = components["schemas"]["CoverageResolutionOut"];
+export type CoverageAction = components["schemas"]["CoverageResolutionIn"]["action"];
 export type ClaimView = components["schemas"]["ClaimView"];
 export type VoiceOut = components["schemas"]["VoiceOut"];
 export type VoiceIn = components["schemas"]["VoiceIn"];
@@ -36,6 +45,8 @@ export type MenuItemOut = components["schemas"]["MenuItemOut"];
 export type MusicOut = components["schemas"]["MusicOut"];
 export type SettingsOut = components["schemas"]["SettingsOut"];
 export type SettingsIn = components["schemas"]["SettingsIn"];
+export type AiHealthOut = components["schemas"]["AiHealthOut"];
+export type AiProviderName = "claude" | "codex" | "agy";
 export type OkOut = components["schemas"]["OkOut"];
 export type UploadOut = components["schemas"]["UploadOut"];
 export type RestaurantInfoView = components["schemas"]["RestaurantInfoView"];
@@ -46,6 +57,9 @@ export type SettingError = components["schemas"]["SettingError"];
 export type ValidationOut = components["schemas"]["ValidationOut"];
 export type TimelineSummary = components["schemas"]["TimelineSummary"];
 export type TimelinePage = components["schemas"]["TimelinePage"];
+// Gợi ý dùng 3D ở đâu trên video đã duyệt (giai đoạn B: J3).
+export type Suggestion3dOut = components["schemas"]["Suggestion3dOut"];
+export type Suggestions3dOut = components["schemas"]["Suggestions3dOut"];
 export type TimelineDeleted = components["schemas"]["TimelineDeleted"];
 export type TimelineDetail = components["schemas"]["TimelineDetail"];
 export type RenderIn = components["schemas"]["RenderIn"];
@@ -387,6 +401,8 @@ export interface JobStatusCounts {
   succeeded: number;
   failed: number;
   total: number;
+  /** Clip đang lỗi, đếm theo clip chứ không theo tác vụ. Chỉ có ở loại source_import. */
+  failedClips?: number;
 }
 
 /** Exact job counts per status for each kind, in one request. A kind the API omits reads as zeros. */
@@ -398,8 +414,18 @@ export async function getJobCountsByKind(kinds: JobKind[]): Promise<Record<strin
   );
   return Object.fromEntries(
     kinds.map((kind) => {
-      const { queued = 0, running = 0, succeeded = 0, failed = 0 } = body[kind] ?? {};
-      return [kind, { queued, running, succeeded, failed, total: queued + running + succeeded + failed }];
+      const { queued = 0, running = 0, succeeded = 0, failed = 0, failed_clips } = body[kind] ?? {};
+      return [
+        kind,
+        {
+          queued,
+          running,
+          succeeded,
+          failed,
+          total: queued + running + succeeded + failed,
+          failedClips: failed_clips ?? undefined,
+        },
+      ];
     })
   );
 }
@@ -424,6 +450,96 @@ export async function generateConcepts(payload: GenerateIn): Promise<JobOut> {
 
 export async function scriptConcept(conceptId: string): Promise<JobOut> {
   return post<JobOut>(`/api/concepts/${conceptId}/script`);
+}
+
+/** Bảng phân cảnh của một ý tưởng (404 khi ý tưởng chưa có bảng). */
+export async function getStoryboard(conceptId: string): Promise<StoryboardOut> {
+  return apiRequest<StoryboardOut>(`/api/concepts/${conceptId}/storyboard`);
+}
+
+/** Lập muộn bảng phân cảnh cho ý tưởng mới đề xuất (xếp việc cho AI). */
+export async function createStoryboard(conceptId: string): Promise<JobOut> {
+  return post<JobOut>(`/api/concepts/${conceptId}/storyboard`);
+}
+
+/** Lưu cả bản duyệt (Hợp / Đổi + góp ý): thay bản đã lưu. */
+export async function putStoryboardReview(conceptId: string, review: StoryboardReviewIn): Promise<StoryboardOut> {
+  return put<StoryboardOut>(`/api/concepts/${conceptId}/storyboard-review`, review);
+}
+
+/** "Gửi AI chỉnh ý tưởng": AI lập lại bảng phân cảnh theo bản duyệt đã lưu. */
+export async function reviseStoryboard(conceptId: string): Promise<JobOut> {
+  return post<JobOut>(`/api/concepts/${conceptId}/storyboard/revise`);
+}
+
+/**
+ * Lưu quyết định của chủ về một chip gợi ý 3D / Flow: `used` true = "Dùng", false = "Bỏ qua" hoặc "Hoàn tác". Chỉ lưu
+ * quyết định (Flow "Dùng" không tạo việc). Trả bảng phân cảnh mới.
+ */
+export async function putSuggestionUse(
+  conceptId: string,
+  shotIndex: number,
+  suggestionIndex: number,
+  used: boolean
+): Promise<StoryboardOut> {
+  return put<StoryboardOut>(`/api/concepts/${conceptId}/storyboard/suggestions/${shotIndex}/${suggestionIndex}`, { used });
+}
+
+/** Gợi ý hiệu ứng 3D đã lưu cho video (không hỏi AI). */
+export async function getSuggestions3d(timelineId: string): Promise<Suggestions3dOut> {
+  return apiRequest<Suggestions3dOut>(`/api/timelines/${timelineId}/ai-suggestions`);
+}
+
+/** Chủ thấy kịch bản ổn: cho phép gợi ý 3D trước khi có bản dựng duyệt. Làm một lần; 409 khi kịch bản còn mục cần xem. */
+export async function approveScriptFor3d(timelineId: string): Promise<Suggestions3dOut> {
+  return post<Suggestions3dOut>(`/api/timelines/${timelineId}/script-approved`);
+}
+
+/** Hỏi AI chỗ hợp dùng 3D. Hỏi một lần: hỏi lại thì máy chủ trả bản đã lưu. 409: chưa duyệt hoặc 3D đang tắt. */
+export async function askSuggestions3d(timelineId: string): Promise<Suggestions3dOut> {
+  return post<Suggestions3dOut>(`/api/timelines/${timelineId}/ai-suggestions`);
+}
+
+/** "Dùng" một gợi ý 3D: máy chủ ghi hiệu ứng lên một bản sao của video đã duyệt. */
+export async function acceptSuggestion3d(timelineId: string, index: number): Promise<Suggestions3dOut> {
+  return post<Suggestions3dOut>(`/api/timelines/${timelineId}/ai-suggestions/${index}/accept`);
+}
+
+/** "Bỏ qua" một gợi ý 3D: chỉ ghi quyết định, video không đổi. */
+export async function rejectSuggestion3d(timelineId: string, index: number): Promise<Suggestions3dOut> {
+  return post<Suggestions3dOut>(`/api/timelines/${timelineId}/ai-suggestions/${index}/reject`);
+}
+
+/** "Gửi AI chỉnh ý tưởng" khi ý tưởng chưa có bảng: AI sửa chính ý tưởng đó theo góp ý (không tạo ý mới). */
+export async function reviseIdea(conceptId: string, note: string): Promise<JobOut> {
+  return post<JobOut>(`/api/concepts/${conceptId}/revise-idea`, { note });
+}
+
+/** "OK, chuyển sang biên tập": duyệt bảng và xếp việc viết kịch bản. */
+export async function approveStoryboard(conceptId: string): Promise<JobOut> {
+  return post<JobOut>(`/api/concepts/${conceptId}/approve`);
+}
+
+/** Kho clip phủ được những cảnh nào của ý tưởng (cả ý chưa có bảng). */
+export async function getCoverage(conceptId: string): Promise<CoverageStateOut> {
+  return apiRequest<CoverageStateOut>(`/api/concepts/${conceptId}/coverage`);
+}
+
+/** Chọn cách bù cảnh thiếu. Flow chỉ chạy khi `confirmCost` (đã hỏi chủ). */
+export async function resolveCoverage(
+  conceptId: string,
+  action: CoverageAction,
+  confirmCost = false
+): Promise<CoverageResolutionOut> {
+  return post<CoverageResolutionOut>(`/api/concepts/${conceptId}/coverage-resolution`, {
+    action,
+    confirm_cost: confirmCost,
+  });
+}
+
+/** Kiểm kho lại (không gọi AI), sau khi đã nhập thêm clip. */
+export async function recheckCoverage(conceptId: string): Promise<CoverageStateOut> {
+  return post<CoverageStateOut>(`/api/concepts/${conceptId}/recheck`);
 }
 
 export async function approveConceptReview(
@@ -652,6 +768,12 @@ export async function getSettings(): Promise<SettingsOut> {
 /** Dry run of PUT /api/settings: reports per-key errors and the normalized values. */
 export async function validateSettings(payload: SettingsIn): Promise<ValidationOut> {
   return post<ValidationOut>("/api/settings/validate", payload);
+}
+
+/** "Kiểm tra kết nối": version and login of the AI tool (no model call). Without `provider`, the one in force. */
+export async function getAiHealth(provider?: AiProviderName): Promise<AiHealthOut> {
+  const query = provider ? `?provider=${encodeURIComponent(provider)}` : "";
+  return apiRequest<AiHealthOut>(`/api/settings/ai/health${query}`);
 }
 
 export async function updateSettings(

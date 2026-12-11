@@ -149,6 +149,29 @@ def test_two_scripts_of_one_idea_share_one_rewrite_while_it_is_queued(env: ApiEn
     assert _count(env, FeedbackItem) == 2  # both lessons are kept
 
 
+def test_redo_of_an_idea_that_carries_the_storyboard_keys_is_still_accepted(env: ApiEnv) -> None:
+    """The idea's extra keys (storyboard, coverage, ...) are not part of the idea payload: a redo
+    must not read them as unknown fields ("ý tưởng thiếu dữ liệu")."""
+    draft = _draft(env)
+    with env.factory() as session:
+        concept = session.get(Concept, _concept_id(env, draft))
+        assert concept is not None
+        concept.data = {
+            **concept_payload("food_craving"),
+            "_scope": {"source_ids": None, "note": "", "mode": "all", "days": 14, "fresh_ids": []},
+            "visual_plan": {"font_pack": "vi_an"},
+            "storyboard": {"summary": "Tóm tắt", "shots": []},
+            "storyboard_review": {},
+            "storyboard_approved": False,
+            "coverage": {"covered": [], "missing": []},
+            "origin": "user_idea",
+        }
+        session.commit()
+    response = _report(env, draft, kind="other", reason="Làm lại", action="redo")
+    assert response.status_code == 201, response.text
+    assert _count(env, Job) == 1
+
+
 def test_redo_of_an_idea_without_its_data_is_refused_and_saves_nothing(env: ApiEnv) -> None:
     draft = _draft(env)  # no idea payload
     response = _report(env, draft, kind="other", reason="Làm lại", action="redo")

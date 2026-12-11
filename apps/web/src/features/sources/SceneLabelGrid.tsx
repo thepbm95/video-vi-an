@@ -30,7 +30,7 @@ export interface SceneLabelGridProps {
   onCancel: () => void;
 }
 
-const BTN = "px-3 py-1.5 rounded-xl border text-sm font-semibold disabled:opacity-60";
+const BTN = "px-3 py-1.5 rounded-xl border text-sm font-semibold disabled:opacity-[0.48]";
 const OFF = "bg-slate-800 border-slate-700 text-slate-200";
 const ON = "bg-orange-600 border-orange-500 text-white";
 

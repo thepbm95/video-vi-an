@@ -31,8 +31,10 @@ from vian_studio.api.audit import Actor, AuditService
 from vian_studio.domain.enums import JobKind, RenderStatus, ReviewDecision
 from vian_studio.domain.errors import NotFoundError, VianError
 from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
+from vian_studio.feedback_events.schemas import FeedbackEventIn, FeedbackVerdict
+from vian_studio.feedback_events.service import record_feedback_event
 from vian_studio.jobs.service import enqueue_in_session
-from vian_studio.models import RenderJob, Review, SceneUsage, Timeline
+from vian_studio.models import RenderJob, Review, SceneUsage, Script, Timeline
 from vian_studio.models.base import utcnow
 from vian_studio.planning.claim_recheck import (
     current_approved_indices,
@@ -53,6 +55,47 @@ _ACTION = {
     ReviewDecision.REJECTED: "review.reject",
     ReviewDecision.REVISION_REQUESTED: "review.revise",
 }
+
+
+_VERDICT: dict[ReviewDecision, FeedbackVerdict] = {
+    ReviewDecision.APPROVED: "approve",
+    ReviewDecision.REVISION_REQUESTED: "revise",
+    ReviewDecision.REJECTED: "reject",
+}
+_REASON_TEXT_CHARS = 1000  # what a feedback event's reason_text holds
+
+
+def record_review_event(
+    session: Session,
+    render: RenderJob,
+    decision: ReviewDecision,
+    actor: Actor,
+    notes: str | None,
+) -> None:
+    """The owner's verdict on a finished render as a feedback event (kind `render_review`), in
+    the transaction of the decision. The note is the best thing the lessons can learn from, so it
+    is kept as typed: a note longer than the event's text column is cut there and given whole in
+    `after.notes`."""
+    timeline = session.get(Timeline, render.timeline_id)
+    script = session.get(Script, timeline.script_id) if timeline is not None else None
+    after: dict[str, Any] = {"status": _TARGET[decision].value}
+    if notes is not None and len(notes) > _REASON_TEXT_CHARS:
+        after["notes"] = notes
+    record_feedback_event(
+        session,
+        FeedbackEventIn(
+            source="review",
+            kind="render_review",
+            concept_id=script.concept_id if script is not None else None,
+            timeline_id=render.timeline_id,
+            render_id=render.id,
+            verdict=_VERDICT[decision],
+            reason_text=notes[:_REASON_TEXT_CHARS] if notes is not None else None,
+            before={"status": RenderStatus.AWAITING_HUMAN_REVIEW.value},
+            after=after,
+        ),
+        actor,
+    )
 
 
 class ReviewStateError(VianError):
@@ -148,6 +191,7 @@ class ReviewService:
             session.add(review)
             session.flush()
             job_id = self._queue_follow_up(session, decision, render_id, timeline_id)
+            record_review_event(session, render, decision, actor, notes)
             self._audit.record(
                 actor,
                 _ACTION[decision],
@@ -230,7 +274,7 @@ class ReviewService:
         # Only keys present in the snapshot are compared (older renders have no voice-over key).
         if any(current.get(key) != value for key, value in rendered.items() if key in current):
             raise RenderTextChangedError(
-                "Nội dung câu hook, chú thích hoặc lời đọc đã thay đổi sau khi dựng; "
+                "Nội dung chữ mở đầu, chú thích hoặc lời đọc đã thay đổi sau khi dựng; "
                 "hãy dựng lại bản mới trước khi duyệt."
             )
 

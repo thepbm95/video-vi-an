@@ -383,3 +383,202 @@ def test_a_single_beat_still_fails_the_beat_count() -> None:
         validate(filled, "slow_closeup")
     assert "beats" in {str(part) for e in excinfo.value.errors() for part in e["loc"]}
     assert "at least 2" in errors_of(excinfo)
+
+
+# ---- a beat that names a scene outside the clips: code removes the reference (K3) -------------
+
+
+def test_a_beat_scene_outside_the_clips_is_removed_before_validation() -> None:
+    full = story()
+    index = next(i for i, b in enumerate(full["beats"]) if len(b["scene_ids"]) >= 2)
+    full["beats"][index]["scene_ids"] = ["scene-outside", *full["beats"][index]["scene_ids"]]
+    filled, notes = fill(full)
+    assert "scene-outside" not in filled["beats"][index]["scene_ids"]
+    assert len(notes) == 1 and "scene-outside" in notes[0] and "removed" in notes[0]
+    validate(filled, "story")
+
+
+def test_a_beat_whose_scenes_are_all_outside_the_clips_is_left_for_the_repair() -> None:
+    full = story()
+    full["beats"][2]["scene_ids"] = ["scene-outside"]
+    filled, notes = fill(full)
+    assert filled["beats"][2]["scene_ids"] == ["scene-outside"]
+    assert len(notes) == 1 and "left for the repair" in notes[0]
+    with pytest.raises(ValidationError) as excinfo:
+        validate(filled, "story")
+    assert "'scene-outside' that is not a clip" in errors_of(excinfo)
+
+
+def test_the_refusal_of_a_beat_scene_outside_the_clips_lists_the_valid_scene_ids() -> None:
+    full = story()
+    clips = [clip["scene_id"] for clip in full["timeline"]["tracks"]["video"]]
+    full["beats"][2]["scene_ids"] = [*full["beats"][2]["scene_ids"], "scene-outside"]
+    with pytest.raises(ValidationError) as excinfo:
+        validate(full, "story")
+    message = errors_of(excinfo)
+    assert "'scene-outside' that is not a clip" in message
+    assert "valid scene_ids" in message and ", ".join(clips) in message
+
+
+# ---- a beat that names a PANEL scene: mapped to the clip that shows it (P6-fix) ----------------
+
+
+def with_polaroid(full: dict[str, Any]) -> tuple[dict[str, Any], int, str, str]:
+    """The story answer with a polaroid on a clip: (answer, beat index, clip scene, panel scene)."""
+    video = full["timeline"]["tracks"]["video"]
+    used = {clip["scene_id"] for clip in video}
+    spare = [scene_id for scene_id in SCENES if scene_id not in used][:2]
+    clip = video[2]
+    length = clip["source_out_ms"] - clip["source_in_ms"]
+    clip["layout"] = "polaroid"
+    clip["panels"] = [
+        {
+            "scene_id": scene_id,
+            "source_in_ms": SCENES[scene_id].start_ms,
+            "source_out_ms": SCENES[scene_id].start_ms + length,
+        }
+        for scene_id in spare
+    ]
+    index = next(i for i, b in enumerate(full["beats"]) if clip["scene_id"] in b["scene_ids"])
+    return full, index, clip["scene_id"], spare[0]
+
+
+def test_a_beat_that_names_a_panel_scene_is_mapped_to_the_clip_that_shows_it() -> None:
+    full, index, parent, panel_scene = with_polaroid(story())
+    beat = full["beats"][index]
+    beat["scene_ids"] = [panel_scene, *beat["scene_ids"]]  # the panel first, then the clip itself
+    filled, notes = fill(full)
+    assert filled["beats"][index]["scene_ids"] == [
+        parent,
+        *[s for s in beat["scene_ids"] if s not in (panel_scene, parent)],
+    ]
+    assert len(notes) == 1 and panel_scene in notes[0] and parent in notes[0]
+    assert "panel" in notes[0]
+    validate(filled, "story")  # nothing left for the AI repair
+
+
+def test_a_beat_with_only_a_panel_scene_becomes_its_clip_not_a_repair() -> None:
+    full, index, parent, panel_scene = with_polaroid(story())
+    beat = full["beats"][index]
+    beat["scene_ids"] = [panel_scene if s == parent else s for s in beat["scene_ids"]]
+    filled, notes = fill(full)
+    assert filled["beats"][index]["scene_ids"] == [
+        parent if s == panel_scene else s for s in beat["scene_ids"]
+    ]
+    assert len(notes) == 1 and "panel" in notes[0]
+    validate(filled, "story")
+
+
+def test_a_panel_scene_listed_twice_in_a_beat_is_counted_once() -> None:
+    full, index, parent, panel_scene = with_polaroid(story())
+    other = next(
+        p for p in full["timeline"]["tracks"]["video"][2]["panels"] if p["scene_id"] != panel_scene
+    )
+    beat = full["beats"][index]
+    beat["scene_ids"] = [
+        x
+        for s in beat["scene_ids"]
+        for x in ([panel_scene, other["scene_id"]] if s == parent else [s])
+    ]
+    filled, notes = fill(full)
+    assert filled["beats"][index]["scene_ids"] == [
+        parent if s == panel_scene else s for s in beat["scene_ids"] if s != other["scene_id"]
+    ]
+    assert all("panel" in note for note in notes)
+    validate(filled, "story")
+
+
+# ---- a scene id copied with one wrong character (P6-idfix): fixed when exactly one shortlist
+# scene is one edit away; two or none are left for the validator --------------------------------
+
+SLIP_NOTE = "đã sửa mã cảnh chép sai"
+
+
+def story_on_two_digit_scenes() -> dict[str, Any]:
+    """The story answer on the shortlist scenes scene-10 .. scene-16. Two digits on purpose: the
+    slip 'scene-12q' then has exactly one shortlist scene one edit away ('scene-12')."""
+    count = len(FORMAT_PLANS["story"])
+    ids = [f"scene-{number}" for number in range(10, 10 + count)]
+    return build_draft(FORMATS["story"].pillars[0], SCENES, scene_ids=ids, video_format="story")
+
+
+def slip_in(
+    data: dict[str, Any], right: str, wrong: str, *, clips: bool = True, beats: bool = True
+) -> None:
+    """The planner wrote `wrong` where it meant `right`: in the clips and/or the beats."""
+    if clips:
+        for clip in data["timeline"]["tracks"]["video"]:
+            if clip["scene_id"] == right:
+                clip["scene_id"] = wrong
+    if beats:
+        for beat in data["beats"]:
+            beat["scene_ids"] = [wrong if scene == right else scene for scene in beat["scene_ids"]]
+
+
+def test_correct_scene_ids_are_never_changed() -> None:
+    full = story_on_two_digit_scenes()
+    assert fill(full) == (full, [])
+    validate(full, "story")
+
+
+def test_a_slipped_clip_scene_id_is_fixed_when_one_shortlist_scene_is_one_edit_away() -> None:
+    full = story_on_two_digit_scenes()
+    slip_in(full, "scene-12", "scene-12q", beats=False)
+    filled, notes = fill(full)
+    assert filled["timeline"]["tracks"]["video"][2]["scene_id"] == "scene-12"
+    assert len(notes) == 1 and "scene-12q" in notes[0] and "'scene-12'" in notes[0]
+    assert SLIP_NOTE in notes[0]
+    validate(filled, "story")
+
+
+def test_a_slipped_beat_scene_id_is_fixed_too() -> None:
+    full = story_on_two_digit_scenes()
+    slip_in(full, "scene-12", "scene-12q", clips=False)
+    filled, notes = fill(full)
+    assert all("scene-12q" not in beat["scene_ids"] for beat in filled["beats"])
+    assert len(notes) == 1 and SLIP_NOTE in notes[0]
+    validate(filled, "story")
+
+
+def test_a_slipped_panel_scene_id_is_fixed() -> None:
+    full = story_on_two_digit_scenes()
+    clip = full["timeline"]["tracks"]["video"][2]
+    length = clip["source_out_ms"] - clip["source_in_ms"]
+    start = SCENES["scene-21"].start_ms
+    clip["layout"] = "polaroid"
+    clip["panels"] = [
+        {"scene_id": "scene-21q", "source_in_ms": start, "source_out_ms": start + length}
+    ]
+    filled, notes = fill(full)
+    assert filled["timeline"]["tracks"]["video"][2]["panels"][0]["scene_id"] == "scene-21"
+    assert len(notes) == 1 and SLIP_NOTE in notes[0]
+
+
+def test_a_slipped_claim_citation_is_fixed() -> None:
+    full = story_on_two_digit_scenes()
+    full["timeline"]["claims"] = dish_claims([("scene-12", "Cá kho tộ")])
+    citation = full["timeline"]["claims"][0]["evidence"][0]
+    assert citation["kind"] == "scene_text"
+    citation["ref"] = "scene-12q"
+    filled, notes = fill(full)
+    assert filled["timeline"]["claims"][0]["evidence"][0]["ref"] == "scene-12"
+    assert len(notes) == 1 and SLIP_NOTE in notes[0]
+
+
+def test_a_slip_with_two_shortlist_candidates_is_left_for_the_validator() -> None:
+    full = story_on_two_digit_scenes()
+    slip_in(full, "scene-12", "scene-1q")  # scene-10 .. scene-19 are all one edit away
+    filled, notes = fill(full)
+    assert filled["timeline"]["tracks"]["video"][2]["scene_id"] == "scene-1q"
+    assert notes == []
+    with pytest.raises(ValidationError) as excinfo:
+        validate(filled, "story")
+    assert "scene-1q" in errors_of(excinfo)
+
+
+def test_a_slip_with_no_shortlist_candidate_is_left_for_the_validator() -> None:
+    full = story_on_two_digit_scenes()
+    slip_in(full, "scene-12", "scene-qq")
+    filled, notes = fill(full)
+    assert filled["timeline"]["tracks"]["video"][2]["scene_id"] == "scene-qq"
+    assert notes == []

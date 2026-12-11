@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Upload, CheckCircle2 } from "lucide-react";
 import { importMusic, uploadMusicFile, type JobOut } from "@/lib/api";
 import { getMusicMimeType, ACCEPTED_AUDIO_EXTENSIONS } from "@/lib/audioTypes";
+import FilePick from "@/components/FilePick";
 
 const MIN_RIGHTS_CHARS = 3;
 
@@ -86,13 +87,13 @@ export default function MusicUploadForm({ onQueued }: Props) {
           <label htmlFor="music-file" className="block text-xs font-medium text-slate-400">
             Tệp nhạc
           </label>
-          <input
+          <FilePick
             id="music-file"
-            ref={fileRef}
-            type="file"
+            inputRef={fileRef}
             accept={ACCEPTED_AUDIO_EXTENSIONS.join(",")}
+            buttonLabel="Chọn tệp nhạc"
+            fileName={file?.name ?? null}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="w-full text-xs text-slate-300"
           />
         </div>
         <div className="space-y-1">
@@ -136,7 +137,7 @@ export default function MusicUploadForm({ onQueued }: Props) {
         <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs space-y-1">
           <div className="font-semibold flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Đã nhận file nhạc, đang xử lý.</span>
+            <span>Đã nhận tệp nhạc, đang xử lý.</span>
           </div>
           <p className="text-slate-300">
             <Link
@@ -156,7 +157,7 @@ export default function MusicUploadForm({ onQueued }: Props) {
         <button
           type="submit"
           disabled={busy}
-          className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-bold"
+          className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] text-white text-xs font-bold"
         >
           {busy ? "Đang tải..." : "Tải nhạc lên"}
         </button>

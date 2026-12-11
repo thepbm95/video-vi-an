@@ -17,7 +17,7 @@ export default function SourcesWorkspaceView() {
     }`;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-5 max-w-6xl mx-auto">
       <h1 className="text-2xl font-black text-white tracking-tight">Kho clip</h1>
       <div role="tablist" aria-label="Kho clip" className="flex gap-2">
         <button type="button" role="tab" aria-selected={tab === "clips"} onClick={() => setQuery({}, "replace")} className={tabClass(tab === "clips")}>

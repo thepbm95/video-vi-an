@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultVideoTab, parseVideoTab, videoTab, VIDEO_TABS } from "./videoTabs";
+import { defaultVideoTab, parseVideoTab, videoOpenHref, videoTab, VIDEO_TABS } from "./videoTabs";
 
 describe("videoTabs", () => {
   it("7 tab theo đúng thứ tự: Ý tưởng, Kịch bản chưa dựng, Đang dựng, Chờ duyệt, Cần sửa, Đã xong, Kho", () => {
@@ -41,5 +41,26 @@ describe("videoTabs", () => {
     expect(defaultVideoTab(counts({ "cho-duyet": 1, "can-sua": 3 }))).toBe("cho-duyet");
     expect(defaultVideoTab(counts({ "can-sua": 3 }))).toBe("can-sua");
     expect(defaultVideoTab(counts({}))).toBe("y-tuong");
+  });
+});
+
+describe("videoOpenHref: nút Mở của từng tab", () => {
+  it("cờ editorV3 bật: Cần sửa mở màn Biên tập ở tab AI báo (hết ngõ cụt)", () => {
+    expect(videoOpenHref("can-sua", "tl-1", true)).toBe("/edit?timeline=tl-1&tab=ai-bao");
+  });
+
+  it("cờ bật: đang dựng, chờ duyệt, đã xong mở tab Dựng & duyệt; kịch bản chưa dựng và kho mở màn Biên tập", () => {
+    for (const tab of ["dang-dung", "cho-duyet", "da-xong"] as const) {
+      expect(videoOpenHref(tab, "tl-1", true)).toBe("/edit?timeline=tl-1&tab=dung");
+    }
+    for (const tab of ["kich-ban", "kho", "y-tuong"] as const) {
+      expect(videoOpenHref(tab, "tl-1", true)).toBe("/edit?timeline=tl-1");
+    }
+  });
+
+  it("cờ tắt: mọi tab giữ đường dẫn cũ", () => {
+    for (const tab of VIDEO_TABS.map((item) => item.key)) {
+      expect(videoOpenHref(tab, "a b", false)).toBe("/?timeline=a%20b");
+    }
   });
 });

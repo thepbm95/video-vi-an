@@ -167,7 +167,7 @@
    "noi_dung": "Kiểm kỹ thuật: khung đen kéo dài quá mức này là lỗi (ms)",
    "module": "vian_studio.config",
    "hang_so": "Settings.qc_black_min_ms",
-   "gia_tri": 500
+   "gia_tri": 30
   }
  ]
 }

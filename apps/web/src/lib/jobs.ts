@@ -16,10 +16,14 @@ export function resultTimelineId(job: Pick<JobOut, "result">): string | null {
 }
 
 /**
- * A queued job that waits for Claude (account being switched, usage limit until its reset): the
- * server sets `waiting_until` and puts the plain message for staff in `last_error`. It runs again
- * by itself; `retryJob` runs it at once (after staff switched account).
+ * A queued job that waits for the AI (Claude, Codex or Antigravity: account being switched, usage
+ * limit until its reset): the server sets `waiting_until` and puts the plain message for staff,
+ * naming that AI, in `last_error`. It runs again by itself; `retryJob` runs it at once (after
+ * staff switched account). The AI's name for badges comes from `useAiProvider`.
  */
-export function isClaudeWaiting(job: Pick<JobOut, "status" | "waiting_until">): boolean {
+export function isAiWaiting(job: Pick<JobOut, "status" | "waiting_until">): boolean {
   return job.status === "queued" && Boolean(job.waiting_until);
 }
+
+/** The old name of `isAiWaiting`, kept so other branches still compile. */
+export const isClaudeWaiting = isAiWaiting;

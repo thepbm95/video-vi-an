@@ -46,7 +46,7 @@ describe("nguồn gợi ý", () => {
     expect(sourceText("text")).toBe("chữ trên clip");
     expect(sourceText("staff")).toBe("nhân viên báo");
     expect(sourceText("catalog_strong")).toBe("danh mục");
-    expect(sourceText("filename")).toBe("tên file");
+    expect(sourceText("filename")).toBe("tên tệp");
   });
 });
 

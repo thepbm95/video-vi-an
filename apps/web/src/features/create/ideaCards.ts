@@ -1,4 +1,5 @@
 import type { ConceptOut, TimelineSummary } from "@/lib/api";
+import { humanizeIdeaText } from "@/lib/labels";
 
 // Pure helpers behind the idea cards of the Ideas page: summary split, fixed numbers, status
 // chips, filter/search/sort. No fetching and no React here, so they are cheap to test.
@@ -27,7 +28,8 @@ export interface ParsedSummary {
 const HOOK_LINE = /^hook\s*:\s*(.*)$/i;
 
 // ConceptOut.summary is "title\nHook: ...\nsummary": the first line is the title, a line starting
-// with "Hook:" is the hook, every other line is the summary text.
+// with "Hook:" is the hook, every other line is the summary text. The AI writes some codes into it
+// ("(keep_source_audio=false)", "Cultural_hook (0–3s)"): humanizeIdeaText turns them into staff words.
 export function parseIdeaSummary(summary: string): ParsedSummary {
   const lines = (summary || "")
     .split(/\r?\n/)
@@ -46,7 +48,11 @@ export function parseIdeaSummary(summary: string): ParsedSummary {
       body.push(line);
     }
   }
-  return { title, hook, body: body.join("\n") };
+  return {
+    title: humanizeIdeaText(title),
+    hook: hook === null ? null : humanizeIdeaText(hook),
+    body: humanizeIdeaText(body.join("\n")),
+  };
 }
 
 // Fixed number of an idea: by creation time, oldest = #1, newest = the largest number. Ties are

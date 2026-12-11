@@ -89,7 +89,7 @@ function StepScriptBody({ timelineId, onRenderQueued, onOpenRender, onRedoQueued
     ...(menu === "missing" ? ["Chưa có menu đã duyệt"] : []),
     ...(menu === "unknown" ? [MENU_CHECKING_TEXT] : []),
     ...(menu === "failed" ? [MENU_CHECK_FAILED_TEXT] : []),
-    ...(uploading ? ["Đang tải file ghi âm…"] : []),
+    ...(uploading ? ["Đang tải bản ghi âm…"] : []),
     ...renderBlockers({ claims, ideaPending, renderStatus: detail.render_status }),
   ];
   const canRender = blockers.length === 0 && !requested;
@@ -202,7 +202,7 @@ function StepScriptBody({ timelineId, onRenderQueued, onOpenRender, onRedoQueued
           type="button"
           onClick={handleRender}
           disabled={!canRender}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-[0.48] disabled:cursor-not-allowed text-white text-sm font-bold"
         >
           <Film className="w-4 h-4" aria-hidden />
           {requested ? "Đã gửi yêu cầu dựng" : "Dựng video"}
@@ -221,7 +221,7 @@ function StepScriptBody({ timelineId, onRenderQueued, onOpenRender, onRedoQueued
         )}
         {menu === "missing" && (
           <Link href={MENU_SETTINGS_HREF} className="inline-block text-xs font-semibold text-orange-300 underline">
-            {"Mở Cài đặt > Menu món"}
+            {"Mở Cài đặt · Menu món"}
           </Link>
         )}
         {renderError && <Notice message={renderError} />}

@@ -105,7 +105,9 @@ PINS = {
     "none": ("story", "a7d1928f7352710c03534e7375dd2c33962184f70cd8402262ec9a89a09b4f14"),
     "pop": ("story", "b015902e68e648b0595cec96a242483f8c6973c20ab9ea1248b513409ed40094"),
     "fade": ("story", "b49a2b3f517639beae010c7c8cd7e9bc7507b0a438bd5f790f615bb7a7564867"),
-    "typewriter": ("kitchen", "148b971a4a1585c12ed4c407e5387a225c5e5743885f9356e8575d51e4bd1400"),
+    # typewriter: re-pinned in K3 (box first): only its background box changed (it grows with the
+    # typed words); the words' drawtexts are as before. The old pin was 148b971a4a15...e4bd1400.
+    "typewriter": ("kitchen", "4fcde080cb618bed7460ff6718db0b842215664bab6ef7e969abd7d4e7808e60"),
     "highlight": ("kitchen", "2b6a7c0f192fccea38328c4f257cfdc6bab3a8489600d7123a6f26aa80817d34"),
 }
 
@@ -469,7 +471,9 @@ def test_the_block_box_is_one_fixed_drawbox_and_every_word_is_read_from_its_own_
 ) -> None:
     draft = draft_with(animation)
     plan = build(draft)
-    assert plan.filter_graph.count("drawbox=") == 2  # one per overlay
+    staggered = animation in ("bounce", "slide_in")  # their box comes in with the words
+    if not staggered:
+        assert plan.filter_graph.count("drawbox=") == 2  # one per overlay
     for index, overlay in enumerate(draft.timeline.tracks.text):
         layout = plan.layouts[index]
         box = (
@@ -477,6 +481,8 @@ def test_the_block_box_is_one_fixed_drawbox_and_every_word_is_read_from_its_own_
             f"color=black@0.4:t=fill:enable='between(t,{overlay.start_ms / 1000:.3f},"
             f"{overlay.end_ms / 1000:.3f})'"
         )
+        if staggered:  # the whole block's box, from the last word's turn to the overlay's end
+            box = box.split("enable=")[0]
         assert box in plan.filter_graph
     words = [w.text for w in word_boxes(plan.layouts[1], MEASURE)]
     staged = {f.name: f.text for f in plan.staged if f.name.startswith("overlay_01_w")}

@@ -70,13 +70,13 @@ def _read_menu_file(path: Path) -> bytes:
     """Bytes of the owner menu file (bounded); errors never include the path."""
     try:
         if not path.is_file():
-            raise MenuImportError("menu file not found or not a regular file")
+            raise MenuImportError("Không thấy tệp thực đơn")
         with path.open("rb") as handle:
             raw = handle.read(MAX_MENU_BYTES + 1)
     except OSError as exc:
-        raise MenuImportError("menu file could not be read") from exc
+        raise MenuImportError("Không đọc được tệp thực đơn") from exc
     if len(raw) > MAX_MENU_BYTES:
-        raise MenuImportError(f"menu file is larger than {MAX_MENU_BYTES} bytes")
+        raise MenuImportError(f"Tệp thực đơn lớn hơn {MAX_MENU_BYTES} byte")
     return raw
 
 

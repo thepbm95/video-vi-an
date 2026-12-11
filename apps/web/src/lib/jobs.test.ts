@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isClaudeWaiting, isJobFinished, resultTimelineId } from "./jobs";
+import { isAiWaiting, isClaudeWaiting, isJobFinished, resultTimelineId } from "./jobs";
 
 describe("jobs helpers", () => {
   it("xong khi thành công, lỗi hoặc huỷ", () => {
@@ -18,12 +18,16 @@ describe("jobs helpers", () => {
   });
 });
 
-describe("chờ Claude", () => {
-  it("chỉ là chờ Claude khi còn trong hàng chờ và máy chủ báo giờ chạy lại", () => {
-    expect(isClaudeWaiting({ status: "queued", waiting_until: "2026-11-07T06:32:00Z" })).toBe(true);
-    expect(isClaudeWaiting({ status: "queued", waiting_until: null })).toBe(false);
-    expect(isClaudeWaiting({ status: "queued" })).toBe(false);
-    expect(isClaudeWaiting({ status: "running", waiting_until: "2026-11-07T06:32:00Z" })).toBe(false);
-    expect(isClaudeWaiting({ status: "failed", waiting_until: "2026-11-07T06:32:00Z" })).toBe(false);
+describe("chờ AI", () => {
+  it("chỉ là chờ AI khi còn trong hàng chờ và máy chủ báo giờ chạy lại", () => {
+    expect(isAiWaiting({ status: "queued", waiting_until: "2026-11-07T06:32:00Z" })).toBe(true);
+    expect(isAiWaiting({ status: "queued", waiting_until: null })).toBe(false);
+    expect(isAiWaiting({ status: "queued" })).toBe(false);
+    expect(isAiWaiting({ status: "running", waiting_until: "2026-11-07T06:32:00Z" })).toBe(false);
+    expect(isAiWaiting({ status: "failed", waiting_until: "2026-11-07T06:32:00Z" })).toBe(false);
+  });
+
+  it("tên cũ isClaudeWaiting vẫn dùng được", () => {
+    expect(isClaudeWaiting).toBe(isAiWaiting);
   });
 });

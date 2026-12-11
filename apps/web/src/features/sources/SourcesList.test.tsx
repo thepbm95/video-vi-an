@@ -401,4 +401,22 @@ describe("SourcesListView", () => {
     expect(screen.getByText(/trùng nội dung với tệp "batch1_file1.mp4"/i)).toBeInTheDocument();
   });
 
+
+  it("thẻ clip có ảnh xem trước lấy từ thumbnail_url, alt tiếng Việt", async () => {
+    vi.mocked(api.getSources).mockResolvedValue({
+      items: [{ ...mockSources[0], thumbnail_url: "/api/media/keyframe-src-1-1" }, mockSources[1]],
+      total: 2, limit: 50, offset: 0,
+    });
+
+    render(<SourcesListView />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Món phở bò thố đá sôi sùng sục gia truyền")).toBeInTheDocument();
+    });
+
+    const img = screen.getByRole("img", { name: "Ảnh xem trước: Món phở bò thố đá sôi sùng sục gia truyền" });
+    expect(img).toHaveAttribute("src", "/api/media/keyframe-src-1-1");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+  });
+
 });

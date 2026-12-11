@@ -49,6 +49,30 @@ plus the files the command needs next to it:
   (as big as the safe zone allows) and settles it in 0.6 s while the first clip's picture is
   pulled back from 124 % (`_pull`); where that cannot be drawn it is `pop`. An overlay without
   animation is drawn exactly as before.
+- text looks (`render_text_looks`, off by default; off, or with no `look` anywhere, the graph is
+  the old one): an overlay with a drawable `look` is one PNG (`look_layout.look_text`: wrapped in
+  the timeline's font pack, the placement's turn baked in by Pillow) staged by hash and read with
+  `IMAGE_INPUT_ARGS`, overlaid centred on its box (`_look_chains`) with none/fade/pop/up (any
+  other animation: fade, `text_animation_simplified`); its box is the picture's, in
+  `FfmpegPlan.layouts` and in what every other layer keeps clear of (`_text_windows`). The text
+  layers keep overlay order, above the checklist, below the end card. A look not drawable is plain
+  text (`text_look_skipped`).
+- text looks, T11e (same flag): the other seventeen looks (`text_looks_more`) move in their own way
+  when the overlay's animation is none or one this path does not know (`look_motion`): geq wipes
+  (11, 14, 23, 25) and sheens (20, 31) on a stream cut to the motion's window, the held picture
+  after it; stamp, zoom, elastic, split; words, letters or parts as their own pictures (9, 10, 27,
+  30). fade, pop or slide_in keep the generic motion. At most `render_expensive_looks` (1) of the
+  costly looks keep their geq, the rest fade (`look_cost_capped`); a label look (16b, 16c) over a
+  clip with no verified dish is not drawn (`label_look_skipped`); a look with no position and
+  no placement goes to the top or bottom, away from the dish of its clip (`dish_place`).
+- placed text (`TextOverlay.placement`, plain drawtext): unturned, the block is drawn centred on the
+  placement's x (`x=<centre>-text_w/2`; at the frame's middle the old `(w-text_w)/2`); turned,
+  it takes the layer path (`_TurnedText`): its lines are drawn on a canvas that IS the block's
+  40 % black box (`color`, so the box keeps its alpha; `drawtext` on a transparent canvas
+  would thin it), turned by `rotate` on a transparent canvas and overlaid centred where the block
+  sits, in overlay order with the other text. It keeps none, fade and pop (the turned picture
+  scaled per frame, like a look); any other animation is drawn as fade
+  (`text_animation_simplified`). Without a placement nothing changes.
 - motion (planning/effects.py), applied after the 9:16 scale/crop and trim, same size and length:
   `perspective` (a window 1/zoom of the frame, centred or, with a `focus`, moved toward it and
   kept inside the frame, sampled sub-pixel per frame: no pixel steps) for zoom_in/zoom_out/
@@ -68,9 +92,11 @@ plus the files the command needs next to it:
   rack_focus, letterbox and shutter act on the first moments of a clip (the slot never moves):
   rack_focus is a chain of eleven `gblur`, each enabled on its own frames (`rack_windows`), with a
   6 % zoom that settles; letterbox slides two black bars (`color` + `overlay`, pads `lb<clip>x`)
-  off from an 18 % slit in 0.8 s; shutter holds one frame (`loop`) behind a white flash and a
-  photo border while it pushes 105 -> 100 % and then plays on, cut back to the slot (`shutter_plan`;
-  the sound of that clip is silence). A clip too short for one of them is drawn without motion.
+  off from 28 % of the height each (never a black half: K4), holds 0.1 s, then slides off in 0.85 s
+  (ease-out cubic); shutter holds one frame
+  (`loop`) behind a white flash and a photo border while it pushes 105 -> 100 % and then plays
+  on, cut back to the slot (`shutter_plan`; the sound of that clip is silence). A clip too short
+  for one of them is drawn without motion.
 - numeral (`VideoClip.numeral`, put there by code for the Top 3 items): `_numerals` draws a big
   digit on its own transparent canvas the size of the safe zone, overlaid on the joined picture
   at the clip's start before the text chain (so text stays on top); the digit shrinks from 148 %
@@ -142,10 +168,10 @@ plus the files the command needs next to it:
 import logging
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from vian_studio.config import Settings
 from vian_studio.domain.errors import VianError
@@ -153,10 +179,24 @@ from vian_studio.media.ffmpeg import IMAGE_INPUT_ARGS, SAFE_INPUT_ARGS
 from vian_studio.planning.effects import (
     CHECKLIST_MIN_DISHES,
     END_CARD_MS,
+    STEAM_NEEDS_LID_TIME,
     dish_names_by_clip,
     rendered_duration_ms,
 )
-from vian_studio.planning.schemas import TextOverlay, Timeline, TimelineDraft, VideoClip
+from vian_studio.planning.schemas import (
+    FOCUS_MOTIONS,
+    Focus,
+    Placement,
+    TextOverlay,
+    Timeline,
+    TimelineDraft,
+    VideoClip,
+)
+from vian_studio.rendering.annotations import (
+    AnnotationPlan,
+    annotation_chains,
+    place_annotations,
+)
 from vian_studio.rendering.audio_policy import keeps_source_audio
 from vian_studio.rendering.cgi_transitions import CGI_TRANSITIONS
 from vian_studio.rendering.collage import (
@@ -176,17 +216,40 @@ from vian_studio.rendering.collage import (
     pip_rect,
     pip_size,
 )
+from vian_studio.rendering.dish_place import place_by_dish
+from vian_studio.rendering.effect_place import clamp_centre, safe_bounds, turned_extent
 from vian_studio.rendering.end_card import (
     CARD_BACKGROUND,
     EndCardContent,
     EndCardLayout,
     plan_end_card,
 )
+from vian_studio.rendering.look_layout import (
+    DEFAULT_FONT_PACK,
+    LookText,
+    look_text,
+    text_box,
+    unverified_labels,
+)
+from vian_studio.rendering.look_motion import (
+    GENERIC_CHOICES,
+    MAX_PIECES,
+    OWN_MOTION,
+    SHINES,
+    WIPES,
+    Shine,
+    Wipe,
+    capped_overlays,
+    expensive_limit,
+    layer_chains,
+    piece_chains,
+)
 from vian_studio.rendering.overlays import (
     CHECK_HOLD_MS,
     CHECK_NUMERAL_GROWTH,
     GLASS_SLIDE,
     NUMERAL_LIFE_MS,
+    STEAM_MIN_MS,
     ChecklistPlan,
     ChecklistRow,
     GlassTagPlan,
@@ -202,9 +265,23 @@ from vian_studio.rendering.overlays import (
     glass_candidates,
     glass_chains,
     glass_timing,
+    placed_steam_rect,
     steam_chains,
     steam_rect,
     steam_timing,
+)
+from vian_studio.rendering.region_avoid import (
+    FrameRegions,
+    faces_under,
+    focus_from_dish,
+    window_regions,
+)
+from vian_studio.rendering.source_text import (
+    SourceBox,
+    boxes_in_window,
+    clip_spans,
+    free_position,
+    overlaps,
 )
 from vian_studio.rendering.sticker import (
     STICKER_BACK,
@@ -215,11 +292,13 @@ from vian_studio.rendering.sticker import (
     STICKER_POP_MS,
     STICKER_SIZE,
     STICKER_SOURCE_PX,
+    STICKER_TILT,
     STICKER_TILT_FROM,
     StickerTiming,
     corner_rects,
     free_corner,
     rotated_canvas,
+    sticker_extent,
     sticker_path,
     sticker_tilt,
     sticker_timing,
@@ -240,12 +319,55 @@ from vian_studio.rendering.subtitles import (
     TextLayout,
     TextLayouter,
     TextMeasure,
+    WordBox,
     highlighted_words,
     panel_label_top,
     punch_peak,
     slam_chunks,
     slam_peak,
     word_boxes,
+)
+from vian_studio.rendering.text_collide import Avoid, dish_box, separate_texts
+from vian_studio.rendering.text_looks_more import LookPiece, look_pieces
+from vian_studio.rendering.threejs.effects import APPROVED_EFFECTS
+from vian_studio.rendering.threejs.feasibility import (
+    LOGO_CLEAR,
+    LOGO_TEXT,
+    NO_ROOM,
+    OVERLAY_WINDOW,
+    Skip,
+    camera_moves,
+    custom_room,
+    frame_ms,
+    no_room_reason,
+    overlay_skip,
+    overlay_window,
+    planned_overlap_ms,
+    shortened_overlap,
+    skip,
+    steam_skip,
+    transition_cut,
+    transition_skip,
+)
+from vian_studio.rendering.threejs.feasibility import (
+    MIN_SOFT_OVERLAP_MS as MIN_SOFT_OVERLAP_MS,  # noqa: PLC0414 (re-exported: tests read it here)
+)
+from vian_studio.rendering.threejs.graph import (
+    TAP_VIDEO,
+    TRANSITION_TIMING,
+    SceneCues,
+    Site,
+    TapPlan,
+    ThreeJsLayer,
+    frames_at,
+    jpeg_frames,
+    logo_height,
+    overlay_chains,
+    overlay_site,
+    site_warning,
+    swap_frame,
+    tap_dirs,
+    transition_chains,
 )
 
 logger = logging.getLogger(__name__)
@@ -264,11 +386,31 @@ ACCENT_COLOR = "0xFFD54A"  # highlighted words (warm yellow)
 POP_MS = 300  # pop: POP_FROM -> 100% size and alpha 0 -> 1
 POP_FROM = 0.6  # pop starts at 60% size: a clear bounce in
 FADE_MS = 300  # fade: alpha ramps in and out
+# A text look (`render_text_looks`) moves as one picture: none, fade, pop (from POP_FROM, easing
+# out, no overshoot) or up (rises LOOK_UP_PX into place over LOOK_UP_MS while it fades in). Any
+# other animation is drawn as fade (warning `text_animation_simplified`).
+LOOK_MOTIONS: dict[str, str] = {"none": "none", "fade": "fade", "pop": "pop", "slide_in": "up"}
+LOOK_UP_PX = 60
+LOOK_UP_MS = 450
+# The motions a look can have of its own (look_motion), besides none, fade, pop and up.
+OWN_BASE_MOTIONS = frozenset({"wipe", "stamp", "zoom", "elastic", "split", "pieces", "blur"})
+# A turned plain overlay (layer path, `_TurnedText`) moves as one picture too: none, fade or pop.
+TURNED_MOTIONS = ("none", "fade", "pop")
+# Its border is drawn over the canvas's 40 % box, where drawtext blends the alpha channel toward
+# the colour's own alpha: 0.94 leaves about 91 % black, as black@0.85 over the box on the picture.
+TURNED_BORDER_COLOR = "black@0.94"
+# The canvas a turned overlay is drawn on is this many font heights high a line (drawtext's own
+# text height, the box included, is at most about 1.4 for the usual fonts), so the box that hugs
+# the text never meets its edge.
+TURNED_LINE_ROOM = 1.5
 TYPEWRITER_MAX_MS = 1_000  # all words are on screen after at most 1 s
 # Per-word text animations (`_animated_words`). Amounts are px in the 1080x1920 frame (multiplied
 # by the render scale). A word may leave its block by TEXT_REACH px at most, and never the safe
 # zone: the block has BOX_PADDING of empty room around the words, so these amounts stay inside it.
 TEXT_REACH = 12
+BOX_OPEN = 0.18  # a fading word starts to move its box at this much of its fade ...
+BOX_READABLE = 0.45  # ... and the box is never smaller than its words from this much of it
+BLOCK_BOX_ALPHA = 0.4  # the block's black box behind per-word text (drawtext's boxcolor black@0.4)
 WAVE_AMPLITUDE = 8  # wave: each word bobs +-8 px ...
 WAVE_PERIOD_S = 1.2  # ... once every 1.2 s ...
 WAVE_PHASE = 0.6  # ... each word 0.6 rad behind the one before ...
@@ -374,11 +516,15 @@ RACK_SECONDS = 0.73
 RACK_SIGMA = 67.0
 RACK_ZOOM = 1.06
 RACK_ZOOM_EXTRA_S = 0.2
-# letterbox: two black bars, each half the frame, start LETTERBOX_OPEN open (a slit of that share
-# of the height, so the first frame is not black) and slide off in LETTERBOX_MS (smoothstep).
+# letterbox: two black bars, each half the frame, start LETTERBOX_OPEN open (the picture shows
+# through that share of the height, so each bar covers (1 - LETTERBOX_OPEN) / 2 = 28 % of the
+# frame: under the 30 % the QC calls a black edge; a first frame with a black half was K4's V3
+# fault; 20 % bars read as a thin rule, Neon K4). They hold LETTERBOX_HOLD_MS, then slide off in
+# LETTERBOX_MS (ease-out cubic). The whole motion is 0.95 s, under LETTERBOX_MIN_MS.
 LETTERBOX_MIN_MS = 1_000
-LETTERBOX_OPEN = 0.18
-LETTERBOX_MS = 800
+LETTERBOX_OPEN = 0.44
+LETTERBOX_HOLD_MS = 100
+LETTERBOX_MS = 850
 # shutter: SHUTTER_LIVE_MS of the clip plays, then its picture freezes for SHUTTER_HOLD_MS (white
 # flash on the first held frames, push SHUTTER_ZOOM -> 1 over SHUTTER_PUSH_MS, white photo
 # border) and the clip plays on from the next frame, cut back to its length.
@@ -426,10 +572,7 @@ FINISH_SHOULDER_SLOPE = 0.72
 FINISH_CURVE = 11.0
 FINISH_SATURATION = 1.22
 FINISH_CLARITY = False
-# A soft transition shortened to the footage its outgoing scene has left is a hard cut below this:
-# a dissolve of 2-3 frames reads as a glitch, and `xfade` drops its second input entirely under
-# about half a frame (measured with FFmpeg 9: 10 ms at 30 fps, 20 ms at 24 fps).
-MIN_SOFT_OVERLAP_MS = 100
+# (MIN_SOFT_OVERLAP_MS lives in rendering/threejs/feasibility.py, shared with the 3D suggestions)
 # Scene boundaries are measured on a 24 fps proxy but the sources run at 30 fps (some ~36), so a
 # recorded boundary can be a fraction of a frame away from the real cut and a clip that reads up
 # to it can show one frame of the neighbouring shot. The first and last 67 ms (two frames at
@@ -511,6 +654,39 @@ class RenderAssets:
     music: MusicInput | None = None
     font: Path | None = None
     end_card: EndCardContent | None = None
+    # The text that is already burned into a scene (`Scene.ocr`, as boxes in the 1080x1920 frame,
+    # `rendering/source_text.py`), per scene id. Used only with `render_text_looks`; none = unknown.
+    source_text: Mapping[str, tuple[SourceBox, ...]] = field(default_factory=dict)
+    # Where the dish is in a scene, as a fraction (x, y) of the frame (`Scene.regions`
+    # `dish_center`), per scene id. Used only with `render_text_looks`; none = unknown (the
+    # clip's own `focus` is used then).
+    dish_focus: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    # R3: what a scene's regions say text must keep off, in the frame (`region_avoid.FrameRegions`:
+    # dishes and faces, padded), per scene id. Used only with `render_text_looks`; none = unknown.
+    region_avoid: Mapping[str, FrameRegions] = field(default_factory=dict)
+    # R3: where steam rises in a scene (`regions.steam_anchor`: the pot's mouth or the dish), per
+    # scene id. Used only with `render_region_focus`; none = the clip's focus, else the default.
+    steam_focus: Mapping[str, tuple[float, float]] = field(default_factory=dict)
+    # Scenes with a pot or wok the lid detector could not vouch for (`Scene.regions`,
+    # `intelligence.regions.needs_lid_time`): their clips draw steam only after a person gave the
+    # moment the lid comes off (`VideoClip.steam_open_ms`). Empty = no such rule.
+    lid_time_scenes: frozenset[str] = frozenset()
+    # 3D (task J2, only read with `render_threejs` on): the layers the service rendered for the
+    # clips' `transition_3d` / `overlay_3d` (rendering/threejs/graph.py), and per scene what its
+    # regions say for the overlays (fire, where steam may rise). Empty: no 3D anywhere.
+    threejs: tuple[ThreeJsLayer, ...] = ()
+    scene_cues: Mapping[str, SceneCues] = field(default_factory=dict)
+    # Per scene id, why its source may not carry a 3D site (not BT.709 limited: threejs/graph.py
+    # `color_issue`); such a scene gets no 3D transition, overlay or carousel card. Empty: all fit.
+    color_off: Mapping[str, str] = field(default_factory=dict)
+    # The scenes with text burned into the picture (`Scene.ocr` holds text): no swirl into or out
+    # of them (it smears the letters into stripes, J2-fix c). Only filled with `render_threejs` on.
+    ocr_scenes: frozenset[str] = frozenset()
+    # Per clip index, how much the picture moves over its steam window (scene_motion
+    # camera_motion), measured only for a clip with steam (2D or steam3) whose scene has regions:
+    # over STEAM_MAX_CAMERA_MOTION it gets no steam (J2-fix round 3). Empty: not measured (as
+    # before).
+    steam_motion: Mapping[int, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -541,6 +717,42 @@ class FfmpegPlan:
 
 
 @dataclass(frozen=True)
+class _LookLayer:
+    """A text overlay drawn as a look: its picture, its motion and its time on screen."""
+
+    index: int  # the overlay
+    look: LookText
+    motion: str  # a LOOK_MOTIONS value, or the name of a look's own motion (look_motion)
+    start_ms: int
+    end_ms: int
+    wipe: Wipe | None = None  # a geq wipe that reveals the picture (looks 11, 14, 23, 25)
+    shine: Shine | None = None  # a geq sheen across it (looks 20, 31)
+    pieces: tuple[LookPiece, ...] = ()  # words, letters or parts that move one by one
+
+
+@dataclass(frozen=True)
+class _TurnedText:
+    """A plain overlay turned by its placement (the layer path): its staged lines, its block,
+    its motion (a TURNED_MOTIONS value) and its time on screen."""
+
+    index: int  # the overlay
+    file_name: str
+    layout: TextLayout
+    motion: str
+    start_ms: int
+    end_ms: int
+
+
+def _turned_size(width: int, height: int, degrees: float) -> tuple[int, int]:
+    """The even canvas a `width` x `height` picture fits in once turned by `degrees`."""
+    radians = math.radians(abs(degrees))
+    sin, cos = math.sin(radians), math.cos(radians)
+    turned_w = math.ceil(width * cos + height * sin)
+    turned_h = math.ceil(width * sin + height * cos)
+    return turned_w + turned_w % 2, turned_h + turned_h % 2
+
+
+@dataclass(frozen=True)
 class _StickerPlan:
     """A sticker the renderer draws: where (the centre, reference px), when, which picture."""
 
@@ -549,7 +761,11 @@ class _StickerPlan:
     path: Path
     centre: tuple[float, float]
     timing: StickerTiming
-    tilt: int
+    tilt: float
+    # a placed sticker (`VideoClip.placements`): its size times STICKER_SIZE; its own tilt may be
+    # bigger than the usual one, so its canvas is sized for it (`placed`)
+    size: float = 1.0
+    placed: bool = False
 
 
 def _numeral_window(clip: VideoClip, body_ms: int) -> tuple[int, int] | None:
@@ -646,6 +862,31 @@ CUSTOM_TRANSITIONS: dict[str, CustomTransition] = {
     name: CustomTransition(**spec._asdict()) for name, spec in CGI_TRANSITIONS.items()
 }
 
+
+def _drawn_elsewhere(**_: object) -> str:
+    """A 3D transition is a rendered file (`transition_chains`), never a filter chain."""
+    raise FilterGraphError("a 3D transition is read from its rendered file")
+
+
+# J2-fix (a): what a text moved past a 3D swap must still have on screen to be read
+TEXT_MS_PER_WORD = 300
+TEXT_MIN_READ_MS = 1000
+
+# `VideoClip.transition_3d` -> the window it is rendered over (`transition_joins` overrides; only
+# with `render_threejs` on and its layer rendered). Its fallback is never drawn: a 3D site without
+# room is left out before it is rendered and the clip's own `transition_out` is drawn.
+THREEJS_TRANSITIONS: dict[str, CustomTransition] = {
+    name: CustomTransition(
+        overlap_ms=t.overlap_ms,
+        lead_ms=t.lead_ms,
+        settle_ms=t.settle_ms,
+        min_overlap_ms=t.min_overlap_ms,
+        fallback_xfade="fade",
+        builder=_drawn_elsewhere,
+    )
+    for name, t in TRANSITION_TIMING.items()
+}
+
 # A graph longer than this goes to FFmpeg in a file (`-/filter_complex graph.txt`, read from the
 # working directory) instead of on the command line, which Windows caps at 32 767 characters for
 # the whole command (the input paths take the rest). Shorter graphs keep `-filter_complex`.
@@ -673,9 +914,7 @@ def _frames(ms: int, fps: int) -> int:
     return (ms * fps + 500) // 1000
 
 
-def _frame_ms(frames: int, fps: int) -> int:
-    """`frames` whole frames as ms (nearest; under half a ms off, far less than a frame)."""
-    return (frames * 1000 + fps // 2) // fps
+_frame_ms = frame_ms
 
 
 def _seconds(ms: int) -> str:
@@ -700,8 +939,193 @@ def _block_box(layout: TextLayout, scale: float, start: int, end: int) -> str:
     return (
         f"drawbox=x={round(layout.left * scale)}:y={round(layout.top * scale)}:"
         f"w={round(layout.width * scale)}:h={round(layout.height * scale)}:"
-        f"color=black@0.4:t=fill:enable='between(t,{_seconds(start)},{_seconds(end)})'"
+        f"color=black@{_num(BLOCK_BOX_ALPHA)}:t=fill:"
+        f"enable='between(t,{_seconds(start)},{_seconds(end)})'"
     )
+
+
+def _hug_rect(
+    layout: TextLayout,
+    boxes: Sequence[WordBox],
+    measure: TextMeasure,
+    shown: Sequence[int],
+    block: tuple[float, float, float, float],
+) -> tuple[float, float, float, float]:
+    """The rectangle (left, top, right, bottom) around the words `shown`: their padding BOX_PADDING
+    around them, from the block's top down to the last line shown, never beyond the block; with
+    every word shown it is the block itself."""
+    if len(shown) == len(boxes):
+        return block
+    line = round(layout.font_size * LINE_HEIGHT)
+    left = max(block[0], min(boxes[i].x for i in shown) - BOX_PADDING)
+    right = min(
+        block[2],
+        max(boxes[i].x + measure.width(boxes[i].text, layout.font_size) for i in shown)
+        + BOX_PADDING,
+    )
+    bottom = min(
+        block[3], layout.top + 2 * BOX_PADDING + (max(boxes[i].line for i in shown) + 1) * line
+    )
+    return left, block[1], right, bottom
+
+
+def _block_of(layout: TextLayout) -> tuple[float, float, float, float]:
+    return (
+        layout.left,
+        layout.top,
+        layout.left + layout.width,
+        layout.top + layout.height,
+    )
+
+
+def _box_filter(
+    rect: tuple[float, float, float, float], scale: float, alpha: float, window: str
+) -> str:
+    left, top, right, bottom = rect
+    return (
+        f"drawbox=x={round(left * scale)}:y={round(top * scale)}:"
+        f"w={max(1, round((right - left) * scale))}:h={max(1, round((bottom - top) * scale))}:"
+        f"color=black@{_num(alpha)}:t=fill:enable='{window}'"
+    )
+
+
+def _reveal_box(
+    layout: TextLayout,
+    boxes: Sequence[WordBox],
+    measure: TextMeasure,
+    appears: Sequence[int],
+    scale: float,
+    end: int,
+    swell: Sequence[float] | None = None,
+) -> list[str]:
+    """The box behind a text whose words come in one after another, kept in step with them
+    (typewriter, slam).
+
+    `appears[n]` is the time word n is first drawn. The box is the block's own box (the one
+    fixed `_block_box`) only once every word is on; before that it is the rectangle around the
+    words on screen (`_hug_rect`) and it grows as the next word comes, so no dark box waits empty
+    for its text. The boxes' windows follow one another (never overlap), so their alpha never
+    stacks; the last one lasts to `end`.
+
+    `swell[n]` (slam) is the factor the word starts at: for SLAM_MS after it appears the box is
+    that rectangle scaled by it about its centre (clamped to the block) with the word, so a word
+    punching in over its box edge is still on its box."""
+    first = min(appears)
+    if first >= end:
+        return []
+    marks = {a for a in appears if a < end}
+    if swell is not None:
+        for a in appears:
+            marks |= {m for m in (a + SLAM_MS // 3, a + 2 * SLAM_MS // 3, a + SLAM_MS) if m < end}
+    times = sorted(marks)
+    block = _block_of(layout)
+    drawn: list[str] = []
+    for number, at in enumerate(times):
+        stop = times[number + 1] if number + 1 < len(times) else None
+        shown = [i for i, a in enumerate(appears) if a <= at]
+        rect = _hug_rect(layout, boxes, measure, shown, block)
+        if swell is not None:
+            factor = 1.0
+            for i in shown:
+                since = at - appears[i]
+                if since < SLAM_MS:
+                    part = (
+                        1.0 if since < SLAM_MS // 3 else 0.35 if since < 2 * SLAM_MS // 3 else 0.1
+                    )
+                    factor = max(factor, 1 + (swell[i] - 1) * part)
+            if factor > 1:
+                cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+                rect = (
+                    max(block[0], cx - (cx - rect[0]) * factor),
+                    max(block[1], cy - (cy - rect[1]) * factor),
+                    min(block[2], cx + (rect[2] - cx) * factor),
+                    min(block[3], cy + (rect[3] - cy) * factor),
+                )
+        window = (
+            f"between(t,{_seconds(at)},{_seconds(end)})"
+            if stop is None
+            else f"gte(t,{_seconds(at)})*lt(t,{_seconds(stop)})"
+        )
+        drawn.append(_box_filter(rect, scale, BLOCK_BOX_ALPHA, window))
+    return drawn
+
+
+def _flow_box(
+    layout: TextLayout,
+    boxes: Sequence[WordBox],
+    measure: TextMeasure,
+    appears: Sequence[int],
+    scale: float,
+    end: int,
+    *,
+    ramp_ms: int,
+    power: int,
+    fps: int,
+) -> list[str]:
+    """The box of a text whose words fade in one after another (bounce, slide_in): it flows
+    with them and is never smaller than what can be read.
+
+    A word starts to move the box when its fade is BOX_OPEN of the way, early, and the box
+    reaches the rectangle around the words so far by BOX_READABLE of the fade (ease-out of
+    `power`, faster than the fade). Hard floor: at every moment the box holds the rectangle
+    around every word whose fade has passed BOX_READABLE (`_hug_rect`: the words and their
+    padding), whatever the ease says. A drawbox has no time variable, so the move is sampled
+    once a frame (`fps`) in stepped `drawbox`es with windows that never overlap; a sample is
+    drawn for its window's END, so a frame is never behind. The box's alpha follows the first
+    word's fade up to BLOCK_BOX_ALPHA. Once every word has settled it is the block's own box
+    to `end`."""
+    open_ms = round(BOX_OPEN * ramp_ms)
+    read_ms = max(open_ms + 1, round(BOX_READABLE * ramp_ms))
+    span = read_ms - open_ms
+    opens = [a + open_ms for a in appears]
+    reads = [a + read_ms for a in appears]
+    if opens[0] >= end:
+        return []
+    block = _block_of(layout)
+    rects = [_hug_rect(layout, boxes, measure, range(n + 1), block) for n in range(len(boxes))]
+    step = 1000 / fps
+    settle = max(max(reads), appears[0] + ramp_ms)
+    first = appears[0]
+
+    def drawn_at(t: float) -> tuple[float, float, float, float]:
+        values = list(rects[0])
+        for n in range(1, len(boxes)):
+            x = min(1.0, max(0.0, (t - opens[n]) / span))
+            share = 1 - (1 - x) ** power
+            for k in range(4):
+                values[k] += (rects[n][k] - rects[n - 1][k]) * share
+        due = [n for n in range(len(boxes)) if reads[n] <= t + 1]
+        if due:  # the floor: never smaller than the words that can be read by then
+            low = _hug_rect(layout, boxes, measure, due, block)
+            values = [
+                min(values[0], low[0]),
+                min(values[1], low[1]),
+                max(values[2], low[2]),
+                max(values[3], low[3]),
+            ]
+        return values[0], values[1], values[2], values[3]
+
+    out: list[str] = []
+    at = math.floor(opens[0] / step) * step
+    while at < end:
+        nxt = at + step
+        if at >= settle:  # every word has settled: the block's own box to the end
+            out.append(
+                _box_filter(
+                    block,
+                    scale,
+                    BLOCK_BOX_ALPHA,
+                    f"between(t,{_seconds(round(at))},{_seconds(end)})",
+                )
+            )
+            break
+        fade = min(1.0, max(0.0, (at - first) / ramp_ms)) if ramp_ms else 1.0
+        alpha = round(BLOCK_BOX_ALPHA * fade, 3)
+        if alpha > 0:
+            window = f"gte(t,{_seconds(round(at))})*lt(t,{_seconds(round(nxt))})"
+            out.append(_box_filter(drawn_at(nxt), scale, alpha, window))
+        at = nxt
+    return out
 
 
 def _word_draw(
@@ -848,8 +1272,13 @@ def rack_sigma(step: int, width: int) -> float:
     return RACK_SIGMA * width / 1080 * math.pow(left, 1.5)
 
 
+def letterbox_hold_frames(fps: int) -> int:
+    """The frames the letterbox bars stay at LETTERBOX_OPEN before they start to slide."""
+    return round(LETTERBOX_HOLD_MS * fps / 1000)
+
+
 def letterbox_frames(fps: int) -> int:
-    """The frames the letterbox bars take to slide off."""
+    """The frames the letterbox bars take to slide off, after the hold."""
     return max(1, round(LETTERBOX_MS * fps / 1000))
 
 
@@ -879,17 +1308,19 @@ def _letterbox(size: tuple[int, int], fps: int, index: int) -> str:
     """The letterbox chains (they start by closing the clip's chain with `[lb<index>p]`; the last
     filter is left for the caller's label): the picture, a black bar for the top and one for the
     bottom, each half the frame, both slid off by `overlay` (per-frame expression of the frame
-    number) and no longer overlaid after LETTERBOX_MS. Pads `lb<index>x` hold the clip's number
-    and fixed letters only."""
+    number): open for the hold, then an ease-out cubic slide. Pads `lb<index>x` hold the clip's
+    number and fixed letters only."""
     width, height = size
     bar = height // 2
+    hold = letterbox_hold_frames(fps)
     frames = letterbox_frames(fps)
-    p = f"clip(n/{frames},0,1)"
-    e = f"({LETTERBOX_OPEN}+{1 - LETTERBOX_OPEN:g}*{p}*{p}*(3-2*{p}))"
+    p = f"clip((n-{hold})/{frames},0,1)"
+    eased = f"(1-(1-{p})*(1-{p})*(1-{p}))"
+    e = f"({LETTERBOX_OPEN}+{1 - LETTERBOX_OPEN:g}*{eased})"
     name = f"lb{index}"
     # the bars are made for the frames they cover (+2 spare) and then the picture passes as it is
     window = "eval=frame:eof_action=pass"
-    seconds = _seconds(round((frames + 2) * 1000 / fps))
+    seconds = _seconds(round((hold + frames + 2) * 1000 / fps))
     black = f"color=c=black:s={width}x{bar}:r={fps}:d={seconds},format=yuv420p"
     return (
         f"[{name}p];{black}[{name}t];{black}[{name}b];"
@@ -930,6 +1361,35 @@ def numeral_ink_rect(measure: TextMeasure, digit: int) -> Rect:
     )
 
 
+def _numeral_spot(
+    measure: TextMeasure, digit: int, spot: Placement
+) -> tuple[float, tuple[float, float]]:
+    """(k, centre) of a placed numeral: its size factor (the placement's scale, less when the
+    digit at its peak, turned, would not fit the safe zone) and its centre (reference px) moved
+    into the safe zone."""
+    ink = numeral_ink_rect(measure, digit)
+    left, top, right, bottom = safe_bounds()
+    peak_w, peak_h = turned_extent(ink.w * NUMERAL_FROM, ink.h * NUMERAL_FROM, spot.rotation)
+    k = min(spot.scale, (right - left) / peak_w, (bottom - top) / peak_h)
+    centre = clamp_centre(spot.x * REF_WIDTH, spot.y * REF_HEIGHT, peak_w * k, peak_h * k)
+    return k, centre
+
+
+def numeral_rect(measure: TextMeasure, clip: VideoClip) -> Rect:
+    """Where the digit of `clip`'s numeral is at rest (reference px), placed or not: what text,
+    stickers, tags and the checklist keep clear of while it is up."""
+    assert clip.numeral is not None
+    ink = numeral_ink_rect(measure, clip.numeral)
+    spot = None if clip.placements is None else clip.placements.get("numeral")
+    if spot is None:
+        return ink
+    k, (cx, cy) = _numeral_spot(measure, clip.numeral, spot)
+    width, height = turned_extent(ink.w * k, ink.h * k, spot.rotation)
+    return Rect(
+        math.floor(cx - width / 2), math.floor(cy - height / 2), math.ceil(width), math.ceil(height)
+    )
+
+
 def hook_punch_zone(zone: SafeZone) -> SafeZone:
     """The safe zone a punched hook is WRAPPED in: the same top and bottom, the sides closed in
     so the text column is HOOK_PUNCH_WRAP times narrower than `zone`'s (room to grow sideways)."""
@@ -939,8 +1399,12 @@ def hook_punch_zone(zone: SafeZone) -> SafeZone:
 
 
 def _is_hook_punch(overlay: TextOverlay) -> bool:
+    # a placed hook is not centred on the frame, which the punch's maths assume: it is drawn as pop
     return (
-        overlay.animation == "punch" and overlay.style == "hook_primary" and overlay.start_ms == 0
+        overlay.animation == "punch"
+        and overlay.style == "hook_primary"
+        and overlay.start_ms == 0
+        and overlay.placement is None
     )
 
 
@@ -1030,7 +1494,13 @@ def finish_grade(clarity: bool = FINISH_CLARITY) -> str:
     )
 
 
-def scene_read_bounds(start_ms: int, end_ms: int, file_end_ms: int | None) -> tuple[int, int]:
+def scene_read_bounds(
+    start_ms: int,
+    end_ms: int,
+    file_end_ms: int | None,
+    lead_black_ms: int = 0,
+    tail_black_ms: int = 0,
+) -> tuple[int, int]:
     """`(readable_from_ms, readable_until_ms)` of a scene recorded as `start_ms`-`end_ms` in a
     file `file_end_ms` long (the shortest length known for it; None: unknown).
 
@@ -1038,12 +1508,16 @@ def scene_read_bounds(start_ms: int, end_ms: int, file_end_ms: int | None) -> tu
     end a fraction of a frame away from the recorded boundary), except where there is no
     neighbour: no start guard for a scene that starts at 0, no end guard for a scene that ends
     with the file (its end within one guard of `file_end_ms`, or past it). Never past the file.
-    A scene too short to keep `MIN_GUARDED_READ_MS` after both guards is left unguarded."""
+    A scene too short to keep `MIN_GUARDED_READ_MS` after both guards is left unguarded.
+
+    A scene that starts at 0 skips `lead_black_ms`, the black the file opens on, and one that ends
+    with the file stops `tail_black_ms` before its end, where the file's black ending starts
+    (`rendering/edge_black.py`): no neighbouring shot, but the file's own black frames."""
     ends_with_file = file_end_ms is not None and end_ms >= file_end_ms - SCENE_EDGE_GUARD_MS
-    start = start_ms + (SCENE_EDGE_GUARD_MS if start_ms > 0 else 0)
+    start = start_ms + (SCENE_EDGE_GUARD_MS if start_ms > 0 else max(0, lead_black_ms))
     end = end_ms - (0 if ends_with_file else SCENE_EDGE_GUARD_MS)
     if file_end_ms is not None:
-        end = min(end, file_end_ms)
+        end = min(end, file_end_ms - (max(0, tail_black_ms) if ends_with_file else 0))
     if end - start < MIN_GUARDED_READ_MS:
         start, end = start_ms, end_ms if file_end_ms is None else min(end_ms, file_end_ms)
     return start, end
@@ -1084,62 +1558,84 @@ def _read_window(source_in_ms: int, planned_ms: int, extra_ms: int, asset: ClipA
     return _Window(start, read, head, slot - head - read)
 
 
-def clip_overlaps(clips: Sequence[VideoClip], dissolve_ms: int) -> list[int]:
+class JoinClip(Protocol):
+    """What `transition_joins` reads of a clip (a `VideoClip`, or the plain stand-in the 3D
+    suggestions build from a stored timeline: planning/suggest_3d.py)."""
+
+    @property
+    def scene_id(self) -> str: ...
+    @property
+    def source_in_ms(self) -> int: ...
+    @property
+    def duration_ms(self) -> int: ...
+    @property
+    def transition_out(self) -> str: ...
+
+
+class ReadAsset(Protocol):
+    @property
+    def readable_until_ms(self) -> int | None: ...
+
+
+def clip_overlaps(
+    clips: Sequence[JoinClip],
+    dissolve_ms: int,
+    overrides: Mapping[int, CustomTransition] | None = None,
+) -> list[int]:
     """PLANNED overlap of each clip with the NEXT one in ms (0 for a cut); the last clip has
     none: `dissolve_ms` for an xfade, the kind's `overlap_ms` for a custom transition, at most
-    half of either clip. What is rendered may be shorter: `effective_overlaps`."""
+    half of either clip. What is rendered may be shorter: `effective_overlaps`. `overrides`
+    (clip -> transition, the 3D ones) replace the clip's own `transition_out`."""
     result: list[int] = []
     for index, clip in enumerate(clips[:-1]):
         custom = CUSTOM_TRANSITIONS.get(clip.transition_out)
+        if overrides is not None and index in overrides:
+            custom = overrides[index]
         if custom is not None or clip.transition_out in XFADE_TRANSITIONS:
             cap = dissolve_ms if custom is None else custom.overlap_ms
             nxt = clips[index + 1]
-            result.append(max(0, min(cap, clip.duration_ms // 2, nxt.duration_ms // 2)))
+            result.append(planned_overlap_ms(cap, clip.duration_ms, nxt.duration_ms))
         else:
             result.append(0)
     result.append(0)
     return result
 
 
-def _shortened(overlap: int, left: int | None) -> int:
-    """`overlap` at most the `left` ms of footage (None: unknown, unchanged); under
-    `MIN_SOFT_OVERLAP_MS` none (a hard cut)."""
-    if not overlap or left is None or left >= overlap:
-        return overlap
-    return left if left >= MIN_SOFT_OVERLAP_MS else 0
-
-
 def transition_joins(
-    clips: Sequence[VideoClip],
+    clips: Sequence[JoinClip],
     dissolve_ms: int,
-    assets: Mapping[str, ClipAsset],
+    assets: Mapping[str, ReadAsset],
     fps: int,
+    overrides: Mapping[int, CustomTransition] | None = None,
 ) -> list[TransitionJoin]:
     """How each clip is RENDERED into the next one (`effective_overlaps` are their overlaps).
+    `overrides` (clip -> custom transition: a 3D one) are drawn instead of `transition_out`.
 
     An xfade: its planned overlap (`clip_overlaps`) at most the footage its scene has left after
-    source_out (`_shortened`). A custom transition: the same with its own cap, drawn as itself
-    only when that leaves at least its `min_overlap_ms` and both clips have room: A's slot keeps
-    a frame clear of the transition into it (N + S of a custom one before, N of an xfade) and of
-    its lead-in L, B's slot one past N + S. Otherwise its `fallback_xfade` with the ordinary
+    source_out (`shortened_overlap`). A custom transition: the same with its own cap, drawn as
+    itself only when that leaves at least its `min_overlap_ms` and both clips have room: A's slot
+    keeps a frame clear of the transition into it (N + S of a custom one before, N of an xfade)
+    and of its lead-in L, B's slot one past N + S. Otherwise its `fallback_xfade` with the ordinary
     overlap (never longer than the planned one), or a hard cut, and a warning."""
-    planned = clip_overlaps(clips, dissolve_ms)
+    planned = clip_overlaps(clips, dissolve_ms, overrides)
     result: list[TransitionJoin] = []
     head = 0  # frames at the start of this clip's slot the transition into it takes
     for index, (clip, overlap) in enumerate(zip(clips, planned, strict=True)):
         until = assets[clip.scene_id].readable_until_ms
         left = None if until is None else until - (clip.source_in_ms + clip.duration_ms)
         custom = CUSTOM_TRANSITIONS.get(clip.transition_out) if index < len(clips) - 1 else None
+        if overrides is not None and index in overrides and index < len(clips) - 1:
+            custom = overrides[index]
         if custom is None:
             join = TransitionJoin(
-                _shortened(overlap, left), XFADE_TRANSITIONS.get(clip.transition_out, "fade")
+                shortened_overlap(overlap, left), XFADE_TRANSITIONS.get(clip.transition_out, "fade")
             )
         else:
             join = _custom_join(index, clip, clips[index + 1], custom, overlap, left, head, fps)
             if join.custom is None:
                 nxt = clips[index + 1]
                 fallback = min(dissolve_ms, overlap, clip.duration_ms // 2, nxt.duration_ms // 2)
-                join = replace(join, overlap_ms=_shortened(max(0, fallback), left))
+                join = replace(join, overlap_ms=shortened_overlap(max(0, fallback), left))
                 drawn = join.xfade if join.overlap_ms else "a hard cut"
                 join = replace(join, warning=f"{join.warning}; drawn as {drawn}")
         head = join.frames + join.settle if join.custom else _frames(join.overlap_ms, fps)
@@ -1149,8 +1645,8 @@ def transition_joins(
 
 def _custom_join(
     index: int,
-    clip: VideoClip,
-    nxt: VideoClip,
+    clip: JoinClip,
+    nxt: JoinClip,
     custom: CustomTransition,
     planned: int,
     left: int | None,
@@ -1159,29 +1655,25 @@ def _custom_join(
 ) -> TransitionJoin:
     """`clip` joined to `nxt` by `custom`, or (`custom` None) why it cannot be: the fallback
     xfade with a warning that lacks only how it is drawn (`transition_joins` adds it)."""
-    overlap = _shortened(planned, left)
-    lead, settle = _frames(custom.lead_ms, fps), _frames(custom.settle_ms, fps)
-    # One overlap for the picture, the sound and the extra source read: whole frames (nearest,
-    # one less when that would be longer than the `overlap` allowed), so the acrossfade is as long
-    # as the picture overlaps and the next clip's audio starts where its picture does.
-    frames = _frames(overlap, fps)
-    if _frame_ms(frames, fps) > overlap:
-        frames -= 1
-    overlap = _frame_ms(frames, fps)
-    room_a = _frames(clip.duration_ms, fps) - head  # A's slot after the transition into it
-    room_b = _frames(nxt.duration_ms, fps)
-    if overlap < custom.min_overlap_ms:
-        reason = f"{overlap} ms of overlap left, it needs {custom.min_overlap_ms}"
-    elif lead >= room_a:
-        reason = f"the clip has {room_a} free frames, its lead-in needs {lead + 1}"
-    elif frames + settle >= room_b:
-        reason = f"the next clip has {room_b} frames, it needs {frames + settle + 1}"
-    else:
-        return TransitionJoin(overlap, custom.fallback_xfade, custom, lead, frames, settle)
+    room = custom_room(
+        planned,
+        left,
+        lead_ms=custom.lead_ms,
+        settle_ms=custom.settle_ms,
+        min_overlap_ms=custom.min_overlap_ms,
+        a_ms=clip.duration_ms,
+        b_ms=nxt.duration_ms,
+        head=head,
+        fps=fps,
+    )
+    if room.reason is None:
+        return TransitionJoin(
+            room.overlap_ms, custom.fallback_xfade, custom, room.lead, room.frames, room.settle
+        )
     return TransitionJoin(
         0,
         custom.fallback_xfade,
-        warning=f"transition_simplified: clip {index} {clip.transition_out}: {reason}",
+        warning=f"transition_simplified: clip {index} {clip.transition_out}: {room.reason}",
     )
 
 
@@ -1225,26 +1717,67 @@ class PanelLabel:
 
 
 def _boxes_meet(a: TextLayout, b: TextLayout) -> bool:
-    return (
-        a.top < b.top + b.height
-        and b.top < a.top + a.height
-        and a.left < b.left + b.width
-        and b.left < a.left + a.width
-    )
+    """Whether two text blocks touch (each as the box around it once turned)."""
+    a_left, a_top, a_right, a_bottom = a.bounds
+    b_left, b_top, b_right, b_bottom = b.bounds
+    return a_top < b_bottom and b_top < a_bottom and a_left < b_right and b_left < a_right
 
 
-def _text_windows(timeline: Timeline, layouter: TextLayouter) -> list[tuple[int, int, TextLayout]]:
-    """(on, off, box) of every text overlay: the box the renderer draws it in and the time it is
-    on screen, clamped to the script."""
+def _drawn_look(overlay: TextOverlay, timeline: Timeline, looks: bool) -> LookText | None:
+    """The look `overlay` is drawn as (`render_text_looks` on and a look that can be drawn), else
+    None: drawn as plain text."""
+    if not looks or overlay.look is None:
+        return None
+    drawn = look_text(overlay, timeline.font_pack or DEFAULT_FONT_PACK)
+    return drawn if isinstance(drawn, LookText) else None
+
+
+def text_windows_of(
+    overlays: Sequence[TextOverlay],
+    font_pack: str | None,
+    body_ms: int,
+    layouter: TextLayouter,
+    looks: bool = False,
+) -> list[tuple[int, int, TextLayout]]:
+    """(on, off, box) of each of `overlays` (a script `body_ms` long): the box the renderer
+    draws it in and the time it is on screen, clamped to the script. `looks`
+    (`render_text_looks`): an overlay drawn as a look has its picture's box (`look_layout`). The
+    3D suggestions place a logo with the same boxes (planning/suggest_3d.py)."""
+    windows: list[tuple[int, int, TextLayout]] = []
+    for o in overlays:
+        box = text_box(o, font_pack or DEFAULT_FONT_PACK, looks, layouter)
+        windows.append((min(o.start_ms, body_ms), min(o.end_ms, body_ms), box))
+    return windows
+
+
+def _text_windows(
+    timeline: Timeline, layouter: TextLayouter, looks: bool = False
+) -> list[tuple[int, int, TextLayout]]:
+    """`text_windows_of` the timeline's own texts and length."""
     body = sum(clip.duration_ms for clip in timeline.tracks.video)
-    return [
-        (
-            min(o.start_ms, body),
-            min(o.end_ms, body),
-            layouter.layout(o.text, o.style, o.position),
-        )
-        for o in timeline.tracks.text
+    return text_windows_of(timeline.tracks.text, timeline.font_pack, body, layouter, looks)
+
+
+def place_logo(
+    site: Site,
+    clip_in_ms: int,
+    windows: Sequence[tuple[int, int, TextLayout]],
+    text_rows: Sequence[tuple[int, int]],
+    fps: int,
+) -> Site | str:
+    """The logo site at the first height no text on screen with it meets (the `windows` of the
+    texts the render draws, and the `text_rows` burned into the clip itself), or why there is
+    none. `clip_in_ms`: where the site's clip starts on the script's clock."""
+    on = clip_in_ms + site.start * 1000 // fps
+    off = clip_in_ms + (site.start + site.frames) * 1000 // fps
+    texts: list[tuple[float, float]] = [
+        (box.top, box.top + box.height) for start, end, box in windows if start < off and end > on
     ]
+    texts += [(float(top), float(bottom)) for top, bottom in text_rows]
+    y = logo_height(texts)
+    if y is None:
+        return LOGO_CLEAR
+    return replace(site, y=y)
 
 
 def place_panel_labels(
@@ -1252,6 +1785,8 @@ def place_panel_labels(
     layouter: TextLayouter,
     dissolve_ms: int,
     overlaps: Sequence[int] | None = None,
+    *,
+    looks: bool = False,
 ) -> tuple[PanelLabel, ...]:
     """Every panel label of `timeline` and where it goes: the top of its panel, else the bottom
     of its panel (inside the panel and the safe zone), whichever is first clear of every text
@@ -1264,7 +1799,7 @@ def place_panel_labels(
     not probe the source files) the PLANNED overlaps are used: never shorter than the rendered
     ones, so the window can only be wider and a label only judged against more text, not less."""
     clips = timeline.tracks.video
-    overlays = _text_windows(timeline, layouter)
+    overlays = _text_windows(timeline, layouter, looks)
     if overlaps is None:
         overlaps = clip_overlaps(clips, dissolve_ms)
     placed: list[PanelLabel] = []
@@ -1315,6 +1850,8 @@ def place_pips(
     layouter: TextLayouter,
     dissolve_ms: int,
     overlaps: Sequence[int] | None = None,
+    *,
+    looks: bool = False,
 ) -> tuple[PipPlacement, ...]:
     """The corner of every `pip` clip's inset: top-right, else top-left, bottom-right,
     bottom-left, whichever is first clear of every text overlay box on screen while the clip is
@@ -1325,7 +1862,7 @@ def place_pips(
     clips = timeline.tracks.video
     if not any(clip.layout == "pip" for clip in clips):
         return ()
-    overlays = _text_windows(timeline, layouter)
+    overlays = _text_windows(timeline, layouter, looks)
     if overlaps is None:
         overlaps = clip_overlaps(clips, dissolve_ms)
     placed: list[PipPlacement] = []
@@ -1379,6 +1916,8 @@ def place_polaroids(
     layouter: TextLayouter,
     dissolve_ms: int,
     overlaps: Sequence[int] | None = None,
+    *,
+    looks: bool = False,
 ) -> tuple[PolaroidPlacement, ...]:
     """The cards of every `polaroid` clip laid out clear of the text overlay boxes on screen
     while the clip is (same boxes and time window as `place_pips`; `overlaps` are the rendered
@@ -1389,7 +1928,7 @@ def place_polaroids(
     clips = timeline.tracks.video
     if not any(clip.layout == "polaroid" for clip in clips):
         return ()
-    overlays = _text_windows(timeline, layouter)
+    overlays = _text_windows(timeline, layouter, looks)
     if overlaps is None:
         overlaps = clip_overlaps(clips, dissolve_ms)
     placed: list[PolaroidPlacement] = []
@@ -1429,6 +1968,164 @@ def _place_label(
     return PanelLabel(index, number, text, None, f"it does not fit: {'; '.join(problems)}")
 
 
+class SiteClip(JoinClip, Protocol):
+    """What `plan_threejs_sites` reads of a clip."""
+
+    @property
+    def layout(self) -> str: ...
+    @property
+    def transition_3d(self) -> str | None: ...
+    @property
+    def overlay_3d(self) -> str | None: ...
+    @property
+    def steam_open_ms(self) -> int | None: ...
+
+
+class SiteAssets(Protocol):
+    """What `plan_threejs_sites` reads of the assets (`RenderAssets` has all of it)."""
+
+    @property
+    def clips(self) -> Mapping[str, ReadAsset]: ...
+    @property
+    def scene_cues(self) -> Mapping[str, SceneCues]: ...
+    @property
+    def color_off(self) -> Mapping[str, str]: ...
+    @property
+    def ocr_scenes(self) -> frozenset[str]: ...
+    @property
+    def lid_time_scenes(self) -> frozenset[str]: ...
+    @property
+    def steam_motion(self) -> Mapping[int, float]: ...
+
+
+class SkippedSite(NamedTuple):
+    """A 3D site of clip `clip` the renderer leaves out (`why`: rule and reason)."""
+
+    clip: int
+    effect: str
+    why: Skip
+
+    @property
+    def warning(self) -> str:
+        return site_warning(self.effect, self.clip, self.why.reason)
+
+
+class SitePlan(NamedTuple):
+    sites: list[Site]
+    skipped: list[SkippedSite]
+
+    @property
+    def warnings(self) -> list[str]:
+        return [item.warning for item in self.skipped]
+
+
+def plan_threejs_sites(  # noqa: PLR0912, PLR0914
+    clips: Sequence[SiteClip],
+    assets: SiteAssets,
+    fps: int,
+    dissolve_ms: int,
+    logo_clear: Callable[[Site], Site | str] | None = None,
+) -> SitePlan:
+    """THE decision which 3D transitions and overlays of `clips` the renderer draws (K2fix-2e):
+    `FilterGraphBuilder.threejs_sites` and the 3D suggestions (planning/suggest_3d.py) both call
+    it, so what is proposed is what is drawn. Pure: no settings, no files. The sites that fit, in
+    order (transitions, then overlays), and each one left out with its rule (`feasibility`).
+    `logo_clear` places a logo among the text on screen (`_logo_clear_of_text`, which needs the
+    timeline's text boxes); None: a logo is not placed, so it cannot be left out for text."""
+    skipped: list[SkippedSite] = []
+    wanted: dict[int, CustomTransition] = {}
+    for index, clip in enumerate(clips[:-1]):
+        effect = clip.transition_3d
+        if effect is None:
+            continue
+        nxt = clips[index + 1]
+        found = transition_skip(
+            both_single=clip.layout == "single" and nxt.layout == "single",
+            colour=assets.color_off.get(clip.scene_id) or assets.color_off.get(nxt.scene_id),
+            swirl_on_text=effect == "swirl"
+            and bool({clip.scene_id, nxt.scene_id} & assets.ocr_scenes),
+        )
+        if found is not None:
+            skipped.append(SkippedSite(index, effect, found))
+            continue
+        wanted[index] = THREEJS_TRANSITIONS[effect]
+    while True:  # a transition without room is left out; the others are planned again
+        joins = transition_joins(clips, dissolve_ms, assets.clips, fps, wanted)
+        failed = [i for i in wanted if joins[i].custom is not wanted[i]]
+        if not failed:
+            break
+        for i in failed:
+            reason = no_room_reason(joins[i].warning, clips[i].transition_out)
+            skipped.append(SkippedSite(i, clips[i].transition_3d or "", skip(NO_ROOM, reason)))
+            del wanted[i]
+    tin = [0]
+    for clip in clips:
+        tin.append(tin[-1] + clip.duration_ms)
+    sites: list[Site] = []
+    cuts: dict[int, int] = {}  # clip -> its frame where the 3D transition out of it begins
+    for i in wanted:
+        join = joins[i]
+        cuts[i] = transition_cut(tin[i], tin[i + 1], join.lead, fps)
+        total = join.lead + join.frames + join.settle
+        sites.append(
+            Site(
+                "transition",
+                clips[i].transition_3d or "",
+                i,
+                cuts[i],
+                total,
+                join.lead,
+                join.frames,
+                join.settle,
+            )
+        )
+    for index, clip in enumerate(clips):
+        effect = clip.overlay_3d
+        if effect is None:
+            continue
+        found = overlay_skip(
+            single=clip.layout == "single", colour=assets.color_off.get(clip.scene_id)
+        )
+        into = joins[index - 1] if index - 1 in wanted else None
+        lo, hi = overlay_window(
+            duration_ms=clip.duration_ms,
+            overlap_ms=joins[index].overlap_ms,
+            into=None if into is None else (into.frames, into.settle),
+            cut=cuts.get(index),
+            fps=fps,
+        )
+        if found is None and effect == "steam3":  # the same rule as the 2D steam (`_place_steam`)
+            found, from_ms = steam_skip(
+                open_ms=clip.steam_open_ms,
+                duration_ms=clip.duration_ms,
+                needs_lid_time=clip.scene_id in assets.lid_time_scenes,
+                moving=camera_moves(assets.steam_motion, index),
+            )
+            if from_ms is not None:  # steam only after the moment the lid comes off
+                lo = max(lo, frames_at(from_ms, fps))
+        if found is not None:
+            skipped.append(SkippedSite(index, effect, found))
+            continue
+        placed = overlay_site(
+            effect,
+            index,
+            lo,
+            hi,
+            fps,
+            clip.source_in_ms,
+            assets.scene_cues.get(clip.scene_id),
+        )
+        code = OVERLAY_WINDOW
+        if not isinstance(placed, str) and placed.effect == "logo3d" and logo_clear is not None:
+            placed = logo_clear(placed)
+            code = LOGO_TEXT
+        if isinstance(placed, str):
+            skipped.append(SkippedSite(index, effect, skip(code, placed)))
+        else:
+            sites.append(placed)
+    return SitePlan(sites, skipped)
+
+
 class FilterGraphBuilder:
     def __init__(self, settings: Settings, layouter: TextLayouter | None = None) -> None:
         self.settings = settings
@@ -1437,7 +2134,10 @@ class FilterGraphBuilder:
     def layouter_for(self, font: Path | None) -> TextLayouter:
         if self._layouter is not None:
             return self._layouter
-        return TextLayouter(PillowMeasure(font) if font is not None else ApproxMeasure())
+        return TextLayouter(
+            PillowMeasure(font) if font is not None else ApproxMeasure(),
+            balance=self.settings.render_text_looks,
+        )
 
     def build(
         self,
@@ -1457,25 +2157,30 @@ class FilterGraphBuilder:
                 if scene_id not in assets.clips:
                     raise FilterGraphError(f"no source file was resolved for scene {scene_id!r}")
         warnings: list[str] = []
-        glow: dict[int, float] = {}  # warm_bloom's opacity per clip: weaker on a brighter scene
-        for index, clip in enumerate(clips):
-            if clip.look != "warm_bloom":
-                continue
-            glow[index] = bloom_strength(assets.clips[clip.scene_id])
-            if not glow[index]:
-                message = (
-                    f"warm_bloom_skipped_bright: clip {index} is too bright for warm_bloom; "
-                    "drawn without a look"
-                )
-                logger.warning(message)
-                warnings.append(message)
-                clips[index] = clip.model_copy(update={"look": "none"})
-                del glow[index]
+        glow = self._bloom_strengths(clips, assets, warnings)
+        if self.settings.render_region_focus:  # the dish the scene shows is where a zoom aims
+            self._focus_on_dish(clips, assets)
         card = assets.end_card if timeline.end_card else None
         card_layout = self._card_layout(card, assets, warnings) if card is not None else None
 
         durations = [clip.duration_ms for clip in clips]
-        joins = self._joins(clips, assets, fps, warnings)
+        if self.settings.render_text_looks:
+            draft = self._place_by_dish(draft, assets)  # a look keeps off the dish ...
+            timeline = draft.timeline
+        if self.settings.render_text_looks and assets.source_text:  # ... and off the clip's text
+            draft = self._clear_of_source_text(draft, assets, durations, warnings)
+            timeline = draft.timeline
+        if self.settings.render_text_looks and assets.region_avoid:  # ... and off dishes, faces
+            draft = self._clear_of_regions(draft, assets, durations, warnings)
+            timeline = draft.timeline
+        if self.settings.render_text_looks:  # ... and two texts shown together keep apart
+            draft = self._separate_texts(draft, assets, durations, warnings)
+            timeline = draft.timeline
+        layers = assets.threejs if self.settings.render_threejs else ()
+        joins, drawn_3d, overlays_3d = self._threejs_joins(clips, assets, fps, warnings, layers)
+        if drawn_3d:  # the next clip's text waits for its picture (J2-fix a)
+            draft = self._texts_after_3d(draft, clips, drawn_3d, fps, warnings)
+            timeline = draft.timeline
         overlaps = [join.overlap_ms for join in joins]
         # Each clip is longer by its overlap with the next one: the joined video keeps the plan.
         lengths = [d + o for d, o in zip(durations, overlaps, strict=True)]
@@ -1506,7 +2211,29 @@ class FilterGraphBuilder:
                 *((tag.on_ms, tag.on_ms + tag.life_ms, _glass_reach(tag)) for tag in glass_tags),
             ],  # the stickers keep clear of the checklist and of the tags
         )
-        steams = self._place_steam(clips, warnings)
+        steams = self._place_steam(
+            clips,
+            warnings,
+            assets.lid_time_scenes,
+            assets.steam_focus if self.settings.render_region_focus else None,
+            assets.steam_motion,
+        )
+        annotations: list[AnnotationPlan] = []
+        if self.settings.render_text_looks and assets.font is not None:  # hand-drawn rings, arrows
+            annotations, left_out = place_annotations(
+                timeline,
+                self.layouter_for(assets.font),
+                timeline.font_pack or DEFAULT_FONT_PACK,
+                body,
+                assets.dish_focus,
+            )
+            for problem in left_out:
+                message = (
+                    f"{problem.code}: clip {problem.clip} annotation {problem.index} is left out: "
+                    f"{problem.message}"
+                )
+                logger.warning(message)
+                warnings.append(message)
 
         args: list[str] = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
         for clip, window in zip(clips, windows, strict=True):
@@ -1570,51 +2297,48 @@ class FilterGraphBuilder:
                 check_inputs.append(next_input)
                 next_input += 1
                 args += [*IMAGE_INPUT_ARGS, "-i", name]
+        layer_inputs: dict[tuple[str, int], int] = {}  # (kind, clip) -> input of a 3D layer
+        for layer in (*drawn_3d.values(), *overlays_3d.values()):
+            layer_inputs[(layer.site.kind, layer.site.clip)] = next_input
+            next_input += 1
+            args += [*SAFE_INPUT_ARGS, "-i", str(layer.path)]
 
         chains: list[str] = []
         full = (profile.width, profile.height)
         label_files: list[StagedFile] = []
-        pulled = any(_is_hook_punch(overlay) for overlay in timeline.tracks.text)
+        pulled = self._pulled(timeline)
         retimed: set[int] = set()  # clips whose frames speed_ramp / boomerang re-time
         for index, (clip, length, window) in enumerate(zip(clips, lengths, windows, strict=True)):
             if clip.layout == "single":
-                moving = clip
-                if clip.motion == "freeze_push" and freeze_plan(clip.duration_ms, fps) is None:
-                    message = (
-                        f"motion_simplified: clip {index} is too short to freeze; drawn as push_in"
-                    )
-                    logger.warning(message)
-                    warnings.append(message)
-                    moving = clip.model_copy(update={"motion": "push_in"})
-                elif clip.motion in TIME_MOTIONS + tuple(INTRO_MIN_MS):
-                    if (
-                        clip.motion in INTRO_MIN_MS and clip.duration_ms < INTRO_MIN_MS[clip.motion]
-                    ) or (clip.motion in TIME_MOTIONS and _time_plan(clip, fps) is None):
-                        message = (
-                            f"motion_simplified: clip {index} is too short for {clip.motion}; "
-                            "drawn without motion"
-                        )
-                        logger.warning(message)
-                        warnings.append(message)
-                        moving = clip.model_copy(update={"motion": "none"})
-                    elif clip.motion in RETIMING_MOTIONS:
-                        retimed.add(index)  # its own sound would no longer match the picture
-                if index == 0 and pulled and moving.motion == "none":
-                    motion = self._pull(fps)  # the hook punches: the picture is pulled back
-                else:
-                    motion = self._motion(moving, length, fps, full, index)
+                moving, motion_note = self._moving(index, clip, fps)
+                if motion_note is not None:
+                    logger.warning(motion_note)
+                    warnings.append(motion_note)
+                if moving.motion in RETIMING_MOTIONS:
+                    retimed.add(index)  # its own sound would no longer match the picture
+                overlay_3d = overlays_3d.get(index)
                 chains.append(
                     self._clip_video(
                         index,
-                        f"v{index}",
+                        f"v{index}" if overlay_3d is None else f"td{index}_v",
                         length,
                         window,
                         full,
                         fps,
-                        motion + _look(clip, length, full, index, glow.get(index, BLOOM_STRENGTH)),
+                        self._single_tail(index, clip, moving, length, fps, full, pulled, glow),
                         self.settings.render_finish_grade,
                     )
                 )
+                if overlay_3d is not None:  # on the clip's own stream: a join carries it
+                    chains += overlay_chains(
+                        overlay_3d.site,
+                        APPROVED_EFFECTS[overlay_3d.site.effect].mode,
+                        layer_inputs[("overlay", index)],
+                        f"td{index}_v",
+                        f"v{index}",
+                        fps,
+                        full,
+                    )
                 continue
             if clip.layout == "pip":
                 chains += self._pip(
@@ -1674,9 +2398,40 @@ class FilterGraphBuilder:
                         silent=index in retimed,
                     )
                 )
-        chains += self._join(clips, lengths, overlaps, fps, with_audio=keep, joins=joins, size=full)
+        chains += self._join(
+            clips,
+            lengths,
+            overlaps,
+            fps,
+            with_audio=keep,
+            joins=joins,
+            size=full,
+            drawn={
+                i: (layer.site, layer_inputs[("transition", i)]) for i, layer in drawn_3d.items()
+            },
+        )
 
-        layouts, staged, text_chain = self._text(draft, assets, profile, body, warnings)
+        layouts, staged, text_parts = self._text(draft, assets, profile, body, warnings)
+        look_inputs: dict[int, int] = {}  # overlay -> input number of its look picture
+        piece_inputs: dict[int, tuple[int, ...]] = {}  # overlay -> the inputs of its pieces
+        for part in text_parts:
+            if isinstance(part, _LookLayer) and part.end_ms > part.start_ms:
+                look_inputs[part.index] = next_input
+                if part.pieces:
+                    piece_inputs[part.index] = tuple(
+                        range(next_input, next_input + len(part.pieces))
+                    )
+                    for piece in part.pieces:
+                        args += [*IMAGE_INPUT_ARGS, "-i", piece.file_name]
+                    next_input += len(part.pieces)
+                    continue
+                next_input += 1
+                args += [*IMAGE_INPUT_ARGS, "-i", part.look.file_name]
+        annotation_inputs: list[int] = []  # input numbers of the annotation pictures
+        for plan in annotations:
+            annotation_inputs.append(next_input)
+            next_input += 1
+            args += [*IMAGE_INPUT_ARGS, "-i", plan.file_name]
         numeral_chains, head, numeral_files = self._numerals(clips, assets, profile, fps, body)
         chains += numeral_chains  # before the text chain: the text stays on top of the digit
         sticker_chains, head = self._sticker_chains(stickers, sticker_inputs, profile, fps, head)
@@ -1701,6 +2456,16 @@ class FilterGraphBuilder:
                 StagedFile(f"check_{line:02d}.txt", text=row.name)
                 for line, row in enumerate(checklist.rows)
             ]
+        for number, (plan, source) in enumerate(zip(annotations, annotation_inputs, strict=True)):
+            drawn, head = annotation_chains(plan, source, profile.scale, fps, head, number)
+            chains += drawn  # the rings and arrows are above the checklist, below the text
+        if any(isinstance(part, (_LookLayer, _TurnedText)) for part in text_parts):
+            look_chains, head, text_chain = self._look_chains(
+                text_parts, look_inputs, profile, fps, head, piece_inputs
+            )
+            chains += look_chains  # the text, in overlay order, above the checklist
+        else:
+            text_chain = ",".join(str(part) for part in text_parts) + "," if text_parts else ""
         card_files: list[StagedFile] = []
         if card_layout is None:
             chains.append(f"[{head}]{text_chain}format=yuv420p[vout]")
@@ -1721,6 +2486,7 @@ class FilterGraphBuilder:
             *glass_files,
             *check_pictures,
             *check_files,
+            *(StagedFile(plan.file_name, data=plan.picture.png) for plan in annotations),
         )
 
         # Ducking needs something to duck: the source bed and/or the music.
@@ -1769,20 +2535,328 @@ class FilterGraphBuilder:
             end_card_ms=END_CARD_MS if card_layout is not None else 0,
         )
 
-    # ------------------------------------------------------------------ video
-    def _joins(
-        self, clips: list[VideoClip], assets: RenderAssets, fps: int, warnings: list[str]
-    ) -> list[TransitionJoin]:
+    # ------------------------------------------------------------------ clips
+    @staticmethod
+    def _bloom_strengths(
+        clips: list[VideoClip], assets: RenderAssets, warnings: list[str]
+    ) -> dict[int, float]:
+        """warm_bloom's opacity per clip: weaker on a brighter scene; a clip too bright for it is
+        drawn without a look (`clips` is changed in place, warned about)."""
+        glow: dict[int, float] = {}
+        for index, clip in enumerate(clips):
+            if clip.look != "warm_bloom":
+                continue
+            glow[index] = bloom_strength(assets.clips[clip.scene_id])
+            if not glow[index]:
+                message = (
+                    f"warm_bloom_skipped_bright: clip {index} is too bright for warm_bloom; "
+                    "drawn without a look"
+                )
+                logger.warning(message)
+                warnings.append(message)
+                clips[index] = clip.model_copy(update={"look": "none"})
+                del glow[index]
+        return glow
+
+    @staticmethod
+    def _moving(index: int, clip: VideoClip, fps: int) -> tuple[VideoClip, str | None]:
+        """A one-panel clip with the motion it is drawn with (a motion without room: push_in or
+        none) and the warning about that, if any."""
+        if clip.motion == "freeze_push" and freeze_plan(clip.duration_ms, fps) is None:
+            message = f"motion_simplified: clip {index} is too short to freeze; drawn as push_in"
+            return clip.model_copy(update={"motion": "push_in"}), message
+        if clip.motion in TIME_MOTIONS + tuple(INTRO_MIN_MS) and (
+            (clip.motion in INTRO_MIN_MS and clip.duration_ms < INTRO_MIN_MS[clip.motion])
+            or (clip.motion in TIME_MOTIONS and _time_plan(clip, fps) is None)
+        ):
+            message = (
+                f"motion_simplified: clip {index} is too short for {clip.motion}; "
+                "drawn without motion"
+            )
+            return clip.model_copy(update={"motion": "none"}), message
+        return clip, None
+
+    def _single_tail(  # noqa: PLR0913
+        self,
+        index: int,
+        clip: VideoClip,
+        moving: VideoClip,
+        length: int,
+        fps: int,
+        full: tuple[int, int],
+        pulled: bool,
+        glow: Mapping[int, float],
+    ) -> str:
+        """The motion and look filters of a one-panel clip (after its crop)."""
+        if index == 0 and pulled and moving.motion == "none":
+            motion = self._pull(fps)  # the hook punches: the picture is pulled back
+        else:
+            motion = self._motion(moving, length, fps, full, index)
+        return motion + _look(clip, length, full, index, glow.get(index, BLOOM_STRENGTH))
+
+    def _pulled(self, timeline: Timeline) -> bool:
+        """The hook punches, so the first clip's picture is pulled back (a hook drawn as a look
+        moves as a picture: no pull)."""
+        looks = self.settings.render_text_looks
+        return any(
+            _is_hook_punch(overlay) and _drawn_look(overlay, timeline, looks) is None
+            for overlay in timeline.tracks.text
+        )
+
+    # ------------------------------------------------------------------ 3D (Three.js) layers
+    def threejs_sites(
+        self, draft: TimelineDraft, assets: RenderAssets, fps: int
+    ) -> tuple[list[Site], list[str]]:
+        """The 3D transitions and overlays of the timeline that can be drawn (rendering/threejs/
+        graph.py) and a `threejs_skipped` warning for each one that cannot. Empty with
+        `render_threejs` off. The decision is `plan_threejs_sites`, shared with the 3D
+        suggestions; only the placing of a logo among the text on screen is done here."""
+        if not self.settings.render_threejs:
+            return [], []
+        clips = list(draft.timeline.tracks.video)
+        tin = [0]
+        for clip in clips:
+            tin.append(tin[-1] + clip.duration_ms)
+        plan = plan_threejs_sites(
+            clips,
+            assets,
+            fps,
+            self.settings.render_dissolve_ms,
+            lambda site: self._logo_clear_of_text(draft, assets, site, tin[site.clip], fps),
+        )
+        for message in plan.warnings:
+            logger.warning(message)
+        return plan.sites, plan.warnings
+
+    def _logo_clear_of_text(
+        self, draft: TimelineDraft, assets: RenderAssets, site: Site, clip_in_ms: int, fps: int
+    ) -> Site | str:
+        """The logo site at the first height no text on screen with it meets (the text boxes the
+        render draws, `_text_windows`), or why there is none."""
+        looks = self.settings.render_text_looks
+        windows = _text_windows(draft.timeline, self.layouter_for(assets.font), looks)
+        cues = assets.scene_cues.get(draft.timeline.tracks.video[site.clip].scene_id)
+        return place_logo(site, clip_in_ms, windows, () if cues is None else cues.text_rows, fps)
+
+    def threejs_taps(
+        self,
+        draft: TimelineDraft,
+        assets: RenderAssets,
+        *,
+        quality: RenderQuality = RenderQuality.REVIEW,
+        ffmpeg: str = "ffmpeg",
+    ) -> tuple[list[TapPlan], list[str]]:
+        """For every 3D site that can be drawn (`threejs_sites`), the FFmpeg command that cuts
+        what its page needs from the clips' OWN chains (the same read window, crop, motion and
+        look as `build`), so a rendered segment continues the picture. Pure, like `build`."""
+        fps = self.settings.render_fps
+        sites, warnings = self.threejs_sites(draft, assets, fps)
+        if not sites:
+            return [], warnings
+        clips = list(draft.timeline.tracks.video)
+        glow = self._bloom_strengths(clips, assets, [])  # warned about by the render itself
+        wanted = {s.clip: THREEJS_TRANSITIONS[s.effect] for s in sites if s.kind == "transition"}
+        joins = transition_joins(clips, self.settings.render_dissolve_ms, assets.clips, fps, wanted)
+        lengths = [c.duration_ms + j.overlap_ms for c, j in zip(clips, joins, strict=True)]
+        windows = [
+            _read_window(c.source_in_ms, c.duration_ms, j.overlap_ms, assets.clips[c.scene_id])
+            for c, j in zip(clips, joins, strict=True)
+        ]
+        profile = profile_for(quality, self.settings)
+        full = (profile.width, profile.height)
+        pulled = self._pulled(draft.timeline)
+
+        def stream(index: int, number: int) -> tuple[list[str], str]:
+            """The input args and the chain of clip `index` as input `number` ([s<number>])."""
+            clip, window = clips[index], windows[index]
+            moving, _ = self._moving(index, clip, fps)
+            tail = self._single_tail(index, clip, moving, lengths[index], fps, full, pulled, glow)
+            args = [
+                *SAFE_INPUT_ARGS,
+                "-ss", _seconds(window.seek_ms), "-t", _seconds(window.read_ms),
+                "-i", str(assets.clips[clip.scene_id].source),
+            ]  # fmt: skip
+            chain = self._clip_video(
+                number,
+                f"s{number}",
+                lengths[index],
+                window,
+                full,
+                fps,
+                tail,
+                self.settings.render_finish_grade,
+            )
+            return args, chain
+
+        taps: list[TapPlan] = []
+        for site in sites:
+            cuts: list[tuple[int, int, int, str]] = []  # (clip, first, end, output)
+            if site.kind == "transition":
+                cuts = [
+                    (site.clip, site.start, site.start + site.lead + site.overlap, "a"),
+                    (site.clip + 1, 0, site.overlap + site.settle, "b"),
+                ]
+            elif site.effect == "logo3d":
+                cuts = [(site.clip, site.start, site.start + site.frames, "a")]
+            elif site.effect == "carousel":
+                cuts = self._carousel_cards(site, clips, fps, assets.color_off)
+            else:
+                cuts = [(site.clip, site.start, site.start + site.frames, TAP_VIDEO)]
+            args = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
+            chains: list[str] = []
+            outputs: list[str] = []
+            for number, (index, first, end, name) in enumerate(cuts):
+                inputs, chain = stream(index, number)
+                args += inputs
+                # one frame per 1/fps slot, as the render's overlays and joins see the stream (a
+                # source with gaps would otherwise shift by a frame); a stream a frame or two
+                # short of its nominal length holds its last frame
+                pad = f"fps={fps},tpad=stop={end - first}:stop_mode=clone"
+                cut = f"{pad},trim=start_frame={first}:end_frame={end},setpts=PTS-STARTPTS"
+                if name == TAP_VIDEO:
+                    chains.append(f"{chain};[s{number}]{cut}[o{number}]")
+                    outputs += [
+                        "-map", f"[o{number}]", "-c:v", "libx264", "-preset", "veryfast",
+                        "-crf", "12", "-pix_fmt", "yuv420p", "-an", name,
+                    ]  # fmt: skip
+                    continue
+                chains.append(f"{chain};[s{number}]{cut},{jpeg_frames()}[o{number}]")
+                if name.endswith(".jpg"):  # one carousel card
+                    outputs += ["-map", f"[o{number}]", "-frames:v", "1", "-q:v", "2"]
+                    outputs += ["-update", "1", name]
+                else:
+                    outputs += ["-map", f"[o{number}]", "-q:v", "2", "-start_number", "1"]
+                    outputs += [f"{name}/f%04d.jpg"]
+            args += ["-filter_complex", ";".join(chains), *outputs]
+            taps.append(TapPlan(site, tuple(args), tap_dirs(site)))
+        return taps, warnings
+
+    @staticmethod
+    def _texts_after_3d(
+        draft: TimelineDraft,
+        clips: Sequence[VideoClip],
+        drawn: Mapping[int, ThreeJsLayer],
+        fps: int,
+        warnings: list[str],
+    ) -> TimelineDraft:
+        """A text that would come up during a drawn 3D transition, before its new picture covers
+        half the frame (`swap_frame`), comes up there instead; its end stays. When what is left
+        is shorter than it takes to read (TEXT_MS_PER_WORD a word, TEXT_MIN_READ_MS at least) it
+        keeps its start and a `threejs_text_kept` warning says so."""
+        tin = [0]
+        for clip in clips:
+            tin.append(tin[-1] + clip.duration_ms)
+        windows: list[tuple[int, int]] = []  # (first ms of the segment, ms of its swap)
+        for index, layer in sorted(drawn.items()):
+            first = frames_at(tin[index + 1], fps) - layer.site.lead
+            swap = first + swap_frame(layer.site, fps)
+            windows.append((first * 1000 // fps, -(-swap * 1000 // fps)))
+        texts = list(draft.timeline.tracks.text)
+        changed = False
+        for number, text in enumerate(texts):
+            for on, swap in windows:
+                if not on <= text.start_ms < swap:
+                    continue
+                need = max(TEXT_MIN_READ_MS, TEXT_MS_PER_WORD * len(text.text.split()))
+                left = text.end_ms - swap
+                if left >= need:
+                    texts[number] = text.model_copy(update={"start_ms": swap})
+                    changed = True
+                else:
+                    message = (
+                        f"threejs_text_kept: text {number} keeps its start {text.start_ms} ms "
+                        f"(from the 3D swap at {swap} ms it would have {left} ms, it needs {need})"
+                    )
+                    logger.warning(message)
+                    warnings.append(message)
+                break
+        if not changed:
+            return draft
+        timeline = draft.timeline
+        tracks = timeline.tracks.model_copy(update={"text": texts})
+        return draft.model_copy(update={"timeline": timeline.model_copy(update={"tracks": tracks})})
+
+    @staticmethod
+    def _carousel_cards(
+        site: Site, clips: Sequence[VideoClip], fps: int, off: Mapping[str, str]
+    ) -> list[tuple[int, int, int, str]]:
+        """The four cards of a carousel (`cards/card1-4.jpg`): the middle frame of up to three
+        other one-picture clips of the video (other scenes first, in timeline order; never a
+        scene in `off`, whose source is not BT.709), filled up
+        with frames of its own clip; the last card is its clip's frame right after the carousel,
+        where it lands, so the clip goes on from there."""
+        own = clips[site.clip]
+        others: list[int] = []
+        seen = {own.scene_id}
+        for index, clip in enumerate(clips):
+            if (
+                index != site.clip
+                and clip.layout == "single"
+                and clip.scene_id not in seen
+                and clip.scene_id not in off
+            ):
+                others.append(index)
+                seen.add(clip.scene_id)
+        picks = [(i, frames_at(clips[i].duration_ms // 2, fps)) for i in others[:3]]
+        step = max(1, site.frames // 3)
+        while len(picks) < 3:  # noqa: PLR2004
+            picks.append((site.clip, site.start + step * len(picks)))
+        landing = site.start + site.frames
+        picks.append((site.clip, landing))
+        return [(i, k, k + 1, f"cards/card{n + 1}.jpg") for n, (i, k) in enumerate(picks)]
+
+    def _threejs_joins(
+        self,
+        clips: list[VideoClip],
+        assets: RenderAssets,
+        fps: int,
+        warnings: list[str],
+        layers: Sequence[ThreeJsLayer],
+    ) -> tuple[list[TransitionJoin], dict[int, ThreeJsLayer], dict[int, ThreeJsLayer]]:
         """How each clip is rendered into the NEXT one (its overlap: 0 for a cut, or for too
-        little footage left; the last clip has none); a custom transition drawn as its fallback
-        is warned about."""
-        joins = transition_joins(clips, self.settings.render_dissolve_ms, assets.clips, fps)
-        for join in joins:
+        little footage left; the last clip has none), with the rendered 3D transitions in place,
+        and the 3D layers that are drawn (transitions by clip A, overlays by clip). A custom
+        transition drawn as its fallback is warned about; so is a layer that no longer fits its
+        window (it was planned for other clips): it is left out. No layers: the joins as ever."""
+        drawn = {
+            layer.site.clip: layer
+            for layer in layers
+            if layer.site.kind == "transition" and layer.site.clip < len(clips) - 1
+        }
+        while True:
+            overrides = {i: THREEJS_TRANSITIONS[layer.site.effect] for i, layer in drawn.items()}
+            joins = transition_joins(
+                clips, self.settings.render_dissolve_ms, assets.clips, fps, overrides or None
+            )
+            stale = [
+                i
+                for i, layer in drawn.items()
+                if joins[i].custom is not overrides[i]
+                or (joins[i].lead, joins[i].frames, joins[i].settle)
+                != (layer.site.lead, layer.site.overlap, layer.site.settle)
+            ]
+            if not stale:
+                break
+            for i in stale:
+                warnings.append(site_warning(drawn[i].site.effect, i, "its window changed"))
+                del drawn[i]
+        for join in joins:  # what _joins warns about, once
             if join.warning is not None:
                 logger.warning(join.warning)
                 warnings.append(join.warning)
-        return joins
+        overlays: dict[int, ThreeJsLayer] = {}
+        for layer in layers:
+            site = layer.site
+            if site.kind != "overlay" or site.clip >= len(clips):
+                continue
+            total = _frames(clips[site.clip].duration_ms + joins[site.clip].overlap_ms, fps)
+            if clips[site.clip].layout != "single" or site.start + site.frames > total:
+                warnings.append(site_warning(site.effect, site.clip, "its window changed"))
+                continue
+            overlays[site.clip] = layer
+        return joins, drawn, overlays
 
+    # ------------------------------------------------------------------ video
     def _place_labels(
         self,
         draft: TimelineDraft,
@@ -1800,6 +2874,7 @@ class FilterGraphBuilder:
             self.layouter_for(assets.font),
             self.settings.render_dissolve_ms,
             overlaps,
+            looks=self.settings.render_text_looks,
         )
         for label in labels:
             if label.layout is None:
@@ -1822,6 +2897,7 @@ class FilterGraphBuilder:
             self.layouter_for(assets.font),
             self.settings.render_dissolve_ms,
             overlaps,
+            looks=self.settings.render_text_looks,
         )
         for pip in placed:
             if pip.over_text:
@@ -1844,6 +2920,7 @@ class FilterGraphBuilder:
             self.layouter_for(assets.font),
             self.settings.render_dissolve_ms,
             overlaps,
+            looks=self.settings.render_text_looks,
         )
         for polaroid in placed:
             if polaroid.over_text:
@@ -1956,7 +3033,11 @@ class FilterGraphBuilder:
         if clip.motion == "zoom_in":
             zoom = f"1+{gain:g}*on/{last}"
         elif clip.motion == "zoom_out":
-            zoom = f"{1 + gain:g}-{gain:g}*on/{last}"
+            # `perspective` counts `on` from 1, so `on - 1` is the 0-based frame; clamping and
+            # writing `1 + gain * (1 - p)` guarantees `zoom >= 1.0` at every frame (including the
+            # last frame and any extra padded frame, without float `1.15 - 0.15 < 1` underflow
+            # that would invert `clip()` bounds when a focus is set).
+            zoom = f"1+{gain:g}*(1-min(max(on-1,0)/{last},1))"
         elif freeze is not None:
             # Hold the clip's frame `held` for the rest of its slot (`loop` with size=1 repeats
             # the frame BEFORE `start`, so start = held + 1; pinned by a frame test), cut the
@@ -2309,7 +3390,20 @@ class FilterGraphBuilder:
             life = window[1] - window[0]
             name = f"numeral_{index:02d}.txt"
             files.append(StagedFile(name, text=str(digit)))
-            size = numeral_font_size(measure, digit) * scale
+            spot = None if clip.placements is None else clip.placements.get("numeral")
+            frame = canvas
+            at = f"x={round(left * scale)}:y={round(top * scale)}"
+            turn = ""
+            if spot is None:
+                size = numeral_font_size(measure, digit) * scale
+            else:  # put there by a person: a frame-size canvas, centred on the digit, turned
+                k, (cx, cy) = _numeral_spot(measure, digit, spot)
+                size = numeral_font_size(measure, digit) * k * scale
+                width, height = round(REF_WIDTH * scale), round(REF_HEIGHT * scale)
+                frame = f"{width}x{height}"
+                at = f"x={round(cx * scale - width / 2)}:y={round(cy * scale - height / 2)}"
+                if spot.rotation:
+                    turn = f"rotate=a={math.radians(spot.rotation):.6f}:ow=iw:oh=ih:c=black@0,"
             shrink = f"(1-clip(t/{_seconds(NUMERAL_SHRINK_MS)},0,1))"
             grow = f"(1+{_num(NUMERAL_FROM - 1)}*{shrink}*{shrink}*{shrink})"
             # the fades scale the alpha channel only (`fade alpha=1`): drawtext's own `alpha` would
@@ -2321,7 +3415,7 @@ class FilterGraphBuilder:
             )
             parts = (f"n{index}a", f"n{index}b", f"n{index}c")
             chains.append(
-                f"color=c=black@0:s={canvas}:r={fps}:d={_seconds(life)},format=rgba,"
+                f"color=c=black@0:s={frame}:r={fps}:d={_seconds(life)},format=rgba,"
                 f"drawtext=fontfile={FONT_NAME}:textfile={name}:expansion=none:"
                 f"fontsize='max(8,round({_num(size)}*{grow}))':fontcolor={ACCENT_COLOR}:"
                 f"borderw={max(1, round(NUMERAL_BORDER * scale))}:bordercolor=black@0.85:"
@@ -2345,10 +3439,10 @@ class FilterGraphBuilder:
             joined = "".join(f"[{part}2]" for part in parts)
             chains.append(
                 f"{joined}concat=n={len(parts)}:v=1:a=0,{fades},"
-                f"setpts=PTS+{_seconds(start)}/TB,format=rgba[num{index}]"
+                f"setpts=PTS+{_seconds(start)}/TB,{turn}format=rgba[num{index}]"
             )
             chains.append(
-                f"[{head}][num{index}]overlay=x={round(left * scale)}:y={round(top * scale)}:"
+                f"[{head}][num{index}]overlay={at}:"
                 f"eof_action=pass:format=auto,format=yuv420p[vn{index}]"
             )
             head = f"vn{index}"
@@ -2374,12 +3468,12 @@ class FilterGraphBuilder:
         layouter = self.layouter_for(assets.font)
         blockers = [
             (on, off, widened(box.left, box.top, box.width, box.height))
-            for on, off, box in _text_windows(timeline, layouter)
+            for on, off, box in _text_windows(timeline, layouter, self.settings.render_text_looks)
         ]
         for clip in clips:
             window = _numeral_window(clip, body)
             if window is not None and clip.numeral is not None:
-                blockers.append((*window, numeral_ink_rect(layouter.measure, clip.numeral)))
+                blockers.append((*window, numeral_rect(layouter.measure, clip)))
         blockers += extra_blockers  # glass tags
         placed: list[_StickerPlan] = []
         rects = corner_rects()
@@ -2398,6 +3492,16 @@ class FilterGraphBuilder:
                 logger.warning(message)
                 warnings.append(message)
                 continue
+            spot = None if clip.placements is None else clip.placements.get("sticker")
+            if spot is not None:  # put there by a person: where they said, inside the safe zone
+                side = sticker_extent(spot.rotation, spot.scale)
+                centre = clamp_centre(spot.x * REF_WIDTH, spot.y * REF_HEIGHT, side, side)
+                placed.append(
+                    _StickerPlan(
+                        index, clip.sticker, path, centre, timing, spot.rotation, spot.scale, True
+                    )
+                )
+                continue
             corner = free_corner(timing, blockers)
             if corner is None:
                 message = f"sticker_skipped: clip {index} has no free corner"
@@ -2410,6 +3514,14 @@ class FilterGraphBuilder:
                 _StickerPlan(index, clip.sticker, path, centre, timing, sticker_tilt(index))
             )
         return placed
+
+    @staticmethod
+    def _upright(what: str, warnings: list[str]) -> None:
+        """Warn that a placed effect cannot be turned (a frosted-glass tag and the checklist are
+        drawn upright): `effect_rotation_ignored`."""
+        message = f"effect_rotation_ignored: {what} is drawn upright; its turn is not used"
+        logger.warning(message)
+        warnings.append(message)
 
     def _place_checklist(
         self,
@@ -2469,12 +3581,12 @@ class FilterGraphBuilder:
             size, width, height = fit
             blockers = [
                 (a, b, widened(box.left, box.top, box.width, box.height))
-                for a, b, box in _text_windows(timeline, layouter)
+                for a, b, box in _text_windows(timeline, layouter, self.settings.render_text_looks)
             ]
             for clip in clips:
                 window = _numeral_window(clip, body)
                 if window is not None and clip.numeral is not None:
-                    ink = numeral_ink_rect(layouter.measure, clip.numeral)
+                    ink = numeral_rect(layouter.measure, clip)
                     grown_w, grown_h = ink.w * CHECK_NUMERAL_GROWTH, ink.h * CHECK_NUMERAL_GROWTH
                     # the digit still settles from a bigger size at the start: keep clear of that
                     blockers.append(
@@ -2499,6 +3611,19 @@ class FilterGraphBuilder:
                             widened(box.left, box.top, box.width, box.height),
                         )
                     )
+            at = timeline.checklist_at
+            if at is not None:  # where a person put it: its centre and size, no search
+                inner = REF_WIDTH - 2 * max(SAFE_ZONE.left, SAFE_ZONE.right)
+                # as big as asked, never under the readable 48 px nor wider than the safe zone
+                k = min(max(at.scale, MIN_READABLE_SIZE / size), inner / width)
+                wide, high = width * k, height * k
+                cx, cy = clamp_centre(at.x * REF_WIDTH, at.y * REF_HEIGHT, wide, high)
+                spot_rect = Rect(
+                    round(cx - wide / 2), round(cy - high / 2), round(wide), round(high)
+                )
+                if at.rotation:
+                    self._upright("the checklist", warnings)
+                return ChecklistPlan(rows, round(size * k), spot_rect, on, off, k)
             rect = free_place(checklist_candidates(width, height), on, off, blockers)
             if rect is not None:
                 return ChecklistPlan(rows, size, rect, on, off)
@@ -2529,12 +3654,12 @@ class FilterGraphBuilder:
         layouter = self.layouter_for(assets.font)
         blockers = [
             (on, off, widened(box.left, box.top, box.width, box.height))
-            for on, off, box in _text_windows(timeline, layouter)
+            for on, off, box in _text_windows(timeline, layouter, self.settings.render_text_looks)
         ]
         for clip in clips:
             window = _numeral_window(clip, body)
             if window is not None and clip.numeral is not None:
-                blockers.append((*window, numeral_ink_rect(layouter.measure, clip.numeral)))
+                blockers.append((*window, numeral_rect(layouter.measure, clip)))
         blockers += extra_blockers  # the checklist
         placed: list[GlassTagPlan] = []
         for index, clip in enumerate(clips):
@@ -2545,7 +3670,14 @@ class FilterGraphBuilder:
             timing = glass_timing(
                 clip.timeline_in_ms, clip.duration_ms, own[1] if own is not None else None
             )
-            fit = fit_glass_text(names[index], layouter.measure) if index in names else None
+            spot = None if clip.placements is None else clip.placements.get("glass_tag")
+            fit = None
+            if index in names:
+                fit = fit_glass_text(
+                    names[index], layouter.measure, 1.0 if spot is None else spot.scale
+                )
+                if fit is None and spot is not None:  # too big for the safe width at that scale
+                    fit = fit_glass_text(names[index], layouter.measure)
             if assets.font is None:
                 reason = "has no font for the name"
             elif clip.layout != "single":
@@ -2559,11 +3691,19 @@ class FilterGraphBuilder:
             else:
                 lines, size, width, height = fit
                 on, life = timing
-                rect = free_place(glass_candidates(width, height), on, on + life, blockers)
-                if rect is None:
+                if spot is not None:  # where a person put it: no search for a free place
+                    cx, cy = clamp_centre(spot.x * REF_WIDTH, spot.y * REF_HEIGHT, width, height)
+                    found: Rect | None = Rect(
+                        round(cx - width / 2), round(cy - height / 2), width, height
+                    )
+                    if spot.rotation:
+                        self._upright(f"clip {index} glass_tag", warnings)
+                else:
+                    found = free_place(glass_candidates(width, height), on, on + life, blockers)
+                if found is None:
                     reason = "has no free place for a tag"
                 else:
-                    plan = GlassTagPlan(index, lines, size, rect, on, life)
+                    plan = GlassTagPlan(index, lines, size, found, on, life)
             if plan is None:
                 message = f"glass_tag_skipped: clip {index} {reason}"
                 logger.warning(message)
@@ -2574,26 +3714,59 @@ class FilterGraphBuilder:
         return placed
 
     @staticmethod
-    def _place_steam(clips: Sequence[VideoClip], warnings: list[str]) -> list[SteamPlan]:
+    def _place_steam(
+        clips: Sequence[VideoClip],
+        warnings: list[str],
+        lid_scenes: frozenset[str] = frozenset(),
+        anchors: Mapping[str, tuple[float, float]] | None = None,
+        motions: Mapping[int, float] | None = None,
+    ) -> list[SteamPlan]:
         """The steam to draw: each clip with `steam` that is single-layout and at least
-        STEAM_MIN_MS long (above its focus, `overlays.steam_rect`). Any other is left out with a
+        STEAM_MIN_MS long (above its focus, `overlays.steam_rect`; with `anchors`, the place the
+        scene's regions give for steam comes before the clip's focus), starting at the clip's
+        `steam_open_ms` when it has one. A clip of a scene in `lid_scenes` (a pot the lid detector
+        could not vouch for) draws none without that moment, and a clip whose shot moves more than
+        STEAM_MAX_CAMERA_MOTION (`motions`) none at all. Any other is left out with a
         `steam_skipped` warning, never an error."""
         placed: list[SteamPlan] = []
         for index, clip in enumerate(clips):
             if not clip.steam:
                 continue
+            if clip.steam_open_ms is None and clip.scene_id in lid_scenes:
+                message = f"steam_skipped: clip {index} {STEAM_NEEDS_LID_TIME}"
+                logger.warning(message)
+                warnings.append(message)
+                continue
+            if (moving := camera_moves(motions, index)) is not None:
+                message = f"steam_skipped: clip {index} {moving}"
+                logger.warning(message)
+                warnings.append(message)
+                continue
             timing = (
-                steam_timing(clip.timeline_in_ms, clip.duration_ms)
+                steam_timing(clip.timeline_in_ms, clip.duration_ms, clip.steam_open_ms)
                 if clip.layout == "single"
                 else None
             )
             if timing is None:
                 reason = "is not a single clip" if clip.layout != "single" else "is too short"
+                if clip.layout == "single" and clip.duration_ms >= STEAM_MIN_MS:
+                    reason = "has too little left after the lid comes off"
                 message = f"steam_skipped: clip {index} {reason} for steam"
                 logger.warning(message)
                 warnings.append(message)
                 continue
+            spot = None if clip.placements is None else clip.placements.get("steam")
+            if spot is not None:  # put there by a person: its centre, size and turn
+                rect = placed_steam_rect(spot.x * REF_WIDTH, spot.y * REF_HEIGHT, spot.scale)
+                placed.append(
+                    SteamPlan(
+                        index, rect, timing[0], timing[1], 3 + 7 * index, spot.scale, spot.rotation
+                    )
+                )
+                continue
             focus = None if clip.focus is None else (clip.focus.x, clip.focus.y)
+            if anchors is not None and clip.scene_id in anchors:
+                focus = anchors[clip.scene_id]  # R3: over the pot's mouth or the dish
             placed.append(SteamPlan(index, steam_rect(focus), timing[0], timing[1], 3 + 7 * index))
         return placed
 
@@ -2613,10 +3786,14 @@ class FilterGraphBuilder:
         channel and shifted to its onset on the timeline; `overlay` centres whatever size the
         frame has on the corner's centre and passes the picture through when the sticker ends."""
         scale = profile.scale
-        canvas = rotated_canvas()
-        base = STICKER_SIZE * scale * canvas / STICKER_SOURCE_PX
         chains: list[str] = []
         for sticker in stickers:
+            canvas = rotated_canvas(
+                max(abs(sticker.tilt), abs(sticker.tilt + STICKER_TILT_FROM))
+                if sticker.placed
+                else STICKER_TILT + STICKER_TILT_FROM
+            )
+            base = STICKER_SIZE * scale * sticker.size * canvas / STICKER_SOURCE_PX
             life = sticker.timing.life_ms
             q = f"(clip(t/{_seconds(STICKER_POP_MS)},0,1)-1)"
             pop = (
@@ -2718,11 +3895,13 @@ class FilterGraphBuilder:
         with_audio: bool = True,
         joins: Sequence[TransitionJoin] | None = None,
         size: tuple[int, int] = (REF_WIDTH, REF_HEIGHT),
+        drawn: Mapping[int, tuple[Site, int]] | None = None,
     ) -> list[str]:
         """Join the clips (each `lengths[i]` long: planned length + overlap with the next one), so
         clip i starts at its planned time; `with_audio=False` joins the picture only. `joins`
         (`transition_joins`): how each boundary is drawn, a custom transition by its own chain
-        (`_custom_chains`); without them every overlap is an xfade named after the clip."""
+        (`_custom_chains`); without them every overlap is an xfade named after the clip. `drawn`
+        (clip -> its 3D site and the input of the rendered segment): that boundary reads it."""
         count = len(clips)
         if not any(overlaps):
             if not with_audio:
@@ -2737,7 +3916,16 @@ class FilterGraphBuilder:
             last = i == count - 1
             out_v, out_a = ("vjoin", "ajoin") if last else (f"j{i}v", f"j{i}a")
             join = joins[i - 1] if joins is not None else None
-            if overlap and join is not None and join.custom is not None:
+            segment = drawn.get(i - 1) if drawn else None
+            if overlap and join is not None and segment is not None:
+                site, source = segment
+                start = _frames(length - overlap, fps)  # B's planned first frame
+                chains += transition_chains(
+                    f"tt{i}_", video, f"v{i}", out_v, start, site, source, fps, size
+                )
+                if with_audio:
+                    chains.append(f"[{audio}][a{i}]acrossfade=d={_seconds(overlap)}[{out_a}]")
+            elif overlap and join is not None and join.custom is not None:
                 start = _frames(length - overlap, fps)  # B's planned first frame
                 chains += FilterGraphBuilder._custom_chains(
                     f"ct{i}_", video, f"v{i}", out_v, start, join, join.custom, fps, size
@@ -2822,6 +4010,221 @@ class FilterGraphBuilder:
         return tuple(points)
 
     # ------------------------------------------------------------------ text
+    def _place_by_dish(self, draft: TimelineDraft, assets: RenderAssets) -> TimelineDraft:
+        """`draft` with each text look that has no position moved to the top or the bottom, away
+        from the dish of the clip under it (`dish_place.place_by_dish`)."""
+        moved = place_by_dish(
+            draft.timeline, assets.dish_focus, solid_top=self.settings.render_solid_look_top
+        )
+        if not moved:
+            return draft
+        changed = list(draft.timeline.tracks.text)
+        for index, position in moved.items():
+            changed[index] = changed[index].model_copy(update={"position": position})
+        tracks = draft.timeline.tracks.model_copy(update={"text": changed})
+        return draft.model_copy(
+            update={"timeline": draft.timeline.model_copy(update={"tracks": tracks})}
+        )
+
+    @staticmethod
+    def _focus_on_dish(clips: list[VideoClip], assets: RenderAssets) -> None:
+        """R3: a clip shown alone with a zoom or spotlight and no `focus` aims at the dish of its
+        scene (`Scene.regions` `dish_center`) when the dish is clearly off the middle
+        (`region_avoid.focus_from_dish`); `clips` is changed in place. A focus the plan gave, a
+        clip with panels and a scene with no dish stay as they are."""
+        for index, clip in enumerate(clips):
+            if clip.focus is not None or clip.motion not in FOCUS_MOTIONS:
+                continue
+            if clip.layout != "single" or clip.panels:
+                continue
+            aim = focus_from_dish(assets.dish_focus.get(clip.scene_id))
+            if aim is not None:
+                clips[index] = clip.model_copy(update={"focus": Focus(x=aim[0], y=aim[1])})
+
+    def _clear_of_regions(
+        self,
+        draft: TimelineDraft,
+        assets: RenderAssets,
+        durations: Sequence[int],
+        warnings: list[str],
+    ) -> TimelineDraft:
+        """`draft` with each text that has no placement moved to a default position (top, middle,
+        bottom) where it keeps off the dishes and the faces of the clip under it
+        (`assets.region_avoid`, padded), and off the text burned into the clip too. When no
+        position is free of both, it only keeps off the faces (padded, then as found); when
+        that fails it stays. A text
+        that still covers a face (`region_avoid.faces_under`), placed by a person or not, is
+        warned (`text_over_face`); a dish is never warned. Only full-frame clips count (panels
+        show them smaller); no regions under a text = that text is left as it is."""
+        timeline = draft.timeline
+        overlays = timeline.tracks.text
+        if not overlays or assets.font is None:
+            return draft
+        spans = clip_spans(durations)
+        shown = [clip.layout == "single" and not clip.panels for clip in timeline.tracks.video]
+        per_clip = [
+            assets.region_avoid.get(clip.scene_id) if alone else None
+            for clip, alone in zip(timeline.tracks.video, shown, strict=True)
+        ]
+        burned = [
+            assets.source_text.get(clip.scene_id, ()) if alone else ()
+            for clip, alone in zip(timeline.tracks.video, shown, strict=True)
+        ]
+        layouter = self.layouter_for(assets.font)
+        pack = timeline.font_pack or DEFAULT_FONT_PACK
+        changed = list(overlays)
+        for index, overlay in enumerate(overlays):
+            around = window_regions(spans, per_clip, overlay.start_ms, overlay.end_ms)
+            if around.empty:
+                continue
+            text = boxes_in_window(spans, burned, overlay.start_ms, overlay.end_ms)
+
+            def bounds_at(position: str | None, overlay: TextOverlay = overlay) -> SourceBox | None:
+                moved = overlay.model_copy(update={"position": position})
+                box = text_box(moved, pack, True, layouter)
+                return box.bounds if box.fits else None
+
+            position: str | None = overlay.position
+            if overlay.placement is None:
+                tiers = [(*text, *around.dish, *around.faces)] if around.dish else []
+                if around.faces:  # the faces with their margin, then the faces as found
+                    tiers.append((*text, *around.faces))
+                    tiers.append((*text, *around.faces_seen))
+                for blocked in tiers:
+                    found, clear = free_position(overlay.position, bounds_at, blocked)
+                    if clear:
+                        position = found
+                        break
+            if position != overlay.position:
+                changed[index] = overlay.model_copy(update={"position": position})
+                logger.info("overlay %s moves to %s: it covered a dish or a face", index, position)
+            bounds = bounds_at(position)
+            if bounds is not None and faces_under(bounds, around.faces_seen):
+                message = f"text_over_face: overlay {index} may cover a person's face"
+                logger.warning(message)
+                warnings.append(message)
+        if changed == list(overlays):
+            return draft
+        tracks = timeline.tracks.model_copy(update={"text": changed})
+        return draft.model_copy(update={"timeline": timeline.model_copy(update={"tracks": tracks})})
+
+    def _clear_of_source_text(
+        self,
+        draft: TimelineDraft,
+        assets: RenderAssets,
+        durations: Sequence[int],
+        warnings: list[str],
+    ) -> TimelineDraft:
+        """`draft` with each text that has no placement moved to a default position (top, middle,
+        bottom) where it does not cover the text already burned into the clip under it
+        (`assets.source_text`); a text that cannot get clear stays, and so does a placed one (the
+        person put it there): both are warned (`text_over_source_text`). Only full-frame clips
+        count (panels show them smaller). No box under a text = that text is left as it is."""
+        timeline = draft.timeline
+        overlays = timeline.tracks.text
+        if not overlays or assets.font is None:
+            return draft
+        spans = clip_spans(durations)
+        per_clip = [
+            () if clip.panels else assets.source_text.get(clip.scene_id, ())
+            for clip in timeline.tracks.video
+        ]
+        layouter = self.layouter_for(assets.font)
+        pack = timeline.font_pack or DEFAULT_FONT_PACK
+        changed = list(overlays)
+        for index, overlay in enumerate(overlays):
+            blocked = boxes_in_window(spans, per_clip, overlay.start_ms, overlay.end_ms)
+            if not blocked:
+                continue
+
+            def bounds_at(position: str | None, overlay: TextOverlay = overlay) -> SourceBox | None:
+                moved = overlay.model_copy(update={"position": position})
+                box = text_box(moved, pack, True, layouter)
+                return box.bounds if box.fits else None
+
+            position: str | None = overlay.position
+            if overlay.placement is not None:
+                here = bounds_at(position)
+                clear = here is None or not overlaps(here, blocked)
+            else:
+                position, clear = free_position(overlay.position, bounds_at, blocked)
+            if position != overlay.position:
+                changed[index] = overlay.model_copy(update={"position": position})
+                logger.info(
+                    "overlay %s moves to %s: it covered the text of the clip", index, position
+                )
+            if not clear:
+                message = (
+                    f"text_over_source_text: overlay {index} covers the text that is already in "
+                    "the clip"
+                )
+                logger.warning(message)
+                warnings.append(message)
+        if changed == list(overlays):
+            return draft
+        tracks = timeline.tracks.model_copy(update={"text": changed})
+        return draft.model_copy(update={"timeline": timeline.model_copy(update={"tracks": tracks})})
+
+    def _separate_texts(
+        self,
+        draft: TimelineDraft,
+        assets: RenderAssets,
+        durations: Sequence[int],
+        warnings: list[str],
+    ) -> TimelineDraft:
+        """`draft` with each text that meets another one shown at the same time moved to a free
+        spot (`text_collide.separate_texts`: it keeps off the text burned into the clip under it
+        and, where a spot allows, off the dish); a pair that cannot be parted stays and is warned
+        (`text_overlap`)."""
+        timeline = draft.timeline
+        overlays = timeline.tracks.text
+        if len(overlays) < 2 or assets.font is None:
+            return draft
+        clips = timeline.tracks.video
+        spans = clip_spans(durations)
+        per_clip = [
+            () if clip.panels else assets.source_text.get(clip.scene_id, ()) for clip in clips
+        ]
+        dishes: list[tuple[SourceBox, ...]] = []
+        for clip in clips:
+            point = assets.dish_focus.get(clip.scene_id)
+            if point is None and clip.focus is not None:
+                point = (clip.focus.x, clip.focus.y)
+            alone = clip.layout == "single" and not clip.panels
+            dishes.append((dish_box(*point),) if alone and point is not None else ())
+
+        def avoid(index: int) -> Avoid:
+            start, end = overlays[index].start_ms, overlays[index].end_ms
+            return Avoid(
+                hard=boxes_in_window(spans, per_clip, start, end),
+                soft=boxes_in_window(spans, dishes, start, end),
+            )
+
+        pack = timeline.font_pack or DEFAULT_FONT_PACK
+        found = separate_texts(
+            timeline,
+            pack,
+            True,
+            self.layouter_for(assets.font),
+            body_ms=sum(durations),
+            avoid=avoid,
+        )
+        for first, second in found.left:
+            message = (
+                f"text_overlap: overlay {first} and overlay {second} are drawn over each other "
+                "and there is no free place to move one to"
+            )
+            logger.warning(message)
+            warnings.append(message)
+        if not found.moves:
+            return draft
+        changed = list(overlays)
+        for index, move in found.moves.items():
+            changed[index] = changed[index].model_copy(update=move)
+            logger.info("overlay %s moves: it was drawn over another text (%s)", index, move)
+        tracks = timeline.tracks.model_copy(update={"text": changed})
+        return draft.model_copy(update={"timeline": timeline.model_copy(update={"tracks": tracks})})
+
     def _text(
         self,
         draft: TimelineDraft,
@@ -2829,10 +4232,15 @@ class FilterGraphBuilder:
         profile: RenderProfile,
         expected: int,
         warnings: list[str],
-    ) -> tuple[tuple[TextLayout, ...], tuple[StagedFile, ...], str]:
+    ) -> tuple[
+        tuple[TextLayout, ...], tuple[StagedFile, ...], list[str | _LookLayer | _TurnedText]
+    ]:
+        """The layout of every overlay, the files the text needs and, in overlay order, its
+        drawtext filters, its look layers (`_LookLayer`, only with `render_text_looks`) and its
+        turned plain overlays (`_TurnedText`, a placement with a rotation)."""
         overlays = draft.timeline.tracks.text
         if not overlays:
-            return (), (), ""
+            return (), (), []
         font = assets.font
         if font is None:
             raise FilterGraphError("no font with Vietnamese support was found for on-screen text")
@@ -2840,8 +4248,69 @@ class FilterGraphBuilder:
         scale = profile.scale
         layouts: list[TextLayout] = []
         staged: list[StagedFile] = [StagedFile(FONT_NAME, copy_from=font)]
-        filters: list[str] = []
+        filters: list[str | _LookLayer | _TurnedText] = []
+        looks = self.settings.render_text_looks
+        pack = draft.timeline.font_pack or DEFAULT_FONT_PACK
+        limit = self.settings.render_expensive_looks
+        capped = capped_overlays(overlays, pack, limit) if looks else frozenset()
+        unverified = frozenset(unverified_labels(draft.timeline)) if looks else frozenset()
         for index, overlay in enumerate(overlays):
+            if looks and overlay.look is not None:
+                looked = look_text(overlay, pack)
+                if isinstance(looked, LookText):
+                    layouts.append(looked.layout)
+                    if index in unverified:  # a label that names no dish the clip has verified
+                        message = (
+                            f"label_look_skipped: overlay {index} is not drawn: a label look "
+                            f"({overlay.look}) needs a dish that the timeline verified for the clip"
+                        )
+                        logger.warning(message)
+                        warnings.append(message)
+                        continue
+                    motion: str | None
+                    wipe: Wipe | None = None
+                    shine: Shine | None = None
+                    pieces: tuple[LookPiece, ...] = ()
+                    if overlay.look in OWN_MOTION and overlay.animation not in GENERIC_CHOICES:
+                        motion, wipe, shine, pieces = self._own_motion(
+                            index,
+                            overlay.look,
+                            looked,
+                            index in capped,
+                            expensive_limit(overlays, limit),
+                            warnings,
+                        )
+                    else:
+                        motion = LOOK_MOTIONS.get(overlay.animation)
+                        if motion is None:
+                            message = (
+                                f"text_animation_simplified: overlay {index} is drawn as a text "
+                                f"look; {overlay.animation} is drawn as fade"
+                            )
+                            logger.warning(message)
+                            warnings.append(message)
+                            motion = "fade"
+                    for file in [
+                        StagedFile(piece.file_name, data=piece.png) for piece in pieces
+                    ] or [StagedFile(looked.file_name, data=looked.picture.png)]:
+                        if not any(item.name == file.name for item in staged):
+                            staged.append(file)
+                    filters.append(
+                        _LookLayer(
+                            index,
+                            looked,
+                            motion,
+                            min(overlay.start_ms, expected),
+                            min(overlay.end_ms, expected),
+                            wipe,
+                            shine,
+                            pieces,
+                        )
+                    )
+                    continue
+                message = f"text_look_skipped: overlay {index} is drawn as plain text: {looked}"
+                logger.warning(message)
+                warnings.append(message)
             animation = overlay.animation
             punched = self._punch_layout(index, overlay, layouter) if animation == "punch" else None
             if animation == "punch" and punched is None:
@@ -2849,7 +4318,9 @@ class FilterGraphBuilder:
             layout = (
                 punched[0]
                 if punched is not None
-                else layouter.layout(overlay.text, overlay.style, overlay.position)
+                else layouter.layout(
+                    overlay.text, overlay.style, overlay.position, overlay.placement
+                )
             )
             if not layout.fits:
                 raise FilterGraphError(
@@ -2862,6 +4333,19 @@ class FilterGraphBuilder:
                 warnings.append(message)
             start = min(overlay.start_ms, expected)
             end = min(overlay.end_ms, expected)
+            if layout.rotation != 0:  # the layer path: drawn, turned, overlaid as one picture
+                if animation not in TURNED_MOTIONS:
+                    message = (
+                        f"text_animation_simplified: overlay {index} is turned "
+                        f"{layout.rotation:g} degrees; {animation} is drawn as fade"
+                    )
+                    logger.warning(message)
+                    warnings.append(message)
+                    animation = "fade"
+                name = f"overlay_{index:02d}.txt"
+                staged.append(StagedFile(name, text=layout.file_text))
+                filters.append(_TurnedText(index, name, layout, animation, start, end))
+                continue
             if animation in TWO_LAYER_ANIMATIONS:
                 words = len(word_boxes(layout, layouter.measure))
                 if words > TWO_LAYER_MAX_WORDS:
@@ -2874,7 +4358,7 @@ class FilterGraphBuilder:
                     animation = "fade"
             if animation in WORD_ANIMATIONS:
                 files, drawn = self._animated_words(
-                    index, animation, layout, layouter, scale, start, end
+                    index, animation, layout, layouter, scale, start, end, self.settings.render_fps
                 )
                 staged += files
                 filters += drawn
@@ -2926,15 +4410,204 @@ class FilterGraphBuilder:
                     f"alpha='clip(min((t-{_seconds(start)})/{fade},"
                     f"({_seconds(end)}-t)/{fade}),0,1)':"
                 )
+            x = (  # a placement moves the block sideways: centred on its own x
+                "(w-text_w)/2"
+                if layout.center_x == REF_WIDTH / 2
+                else f"{round(layout.center_x * scale)}-text_w/2"
+            )
             filters.append(
                 f"drawtext=fontfile={FONT_NAME}:textfile={name}:expansion=none:"
                 f"fontsize={fontsize}:fontcolor=white:"
                 f"borderw={max(1, round(3 * scale))}:bordercolor=black@0.85:"
                 f"box=1:boxcolor=black@0.4:boxborderw={padding}:text_align=center:"
-                f"x=(w-text_w)/2:y={y}:{alpha}"
+                f"x={x}:y={y}:{alpha}"
                 f"enable='between(t,{_seconds(start)},{_seconds(end)})'"
             )
-        return tuple(layouts), tuple(staged), ",".join(filters) + ","
+        return tuple(layouts), tuple(staged), filters
+
+    @staticmethod
+    def _own_motion(
+        index: int,
+        look: str,
+        looked: LookText,
+        capped: bool,
+        limit: int,
+        warnings: list[str],
+    ) -> tuple[str, Wipe | None, Shine | None, tuple[LookPiece, ...]]:
+        """The motion of a look that has one of its own (`look_motion.OWN_MOTION`): (the motion's
+        name, its wipe, its shine, its pieces). Over the cost cap, or when its pieces cannot be
+        drawn (a turned picture, too many letters), it is a fade (warning)."""
+        if capped:
+            message = (
+                f"look_cost_capped: overlay {index} (look {look}) is drawn with a fade: a video "
+                f"keeps at most {limit} of the looks that cost render time"
+            )
+            logger.warning(message)
+            warnings.append(message)
+            return "fade", None, None, ()
+        own = OWN_MOTION[look]
+        if own != "pieces":
+            return own, WIPES.get(look), SHINES.get(look), ()
+        pieces = look_pieces(looked.request) if looked.rotation == 0 else ()
+        if not pieces or len(pieces) > MAX_PIECES:
+            why = "it is turned" if looked.rotation != 0 else "it has too many parts"
+            message = (
+                f"text_animation_simplified: overlay {index} (look {look}) cannot move part by "
+                f"part ({why}); it is drawn as fade"
+            )
+            logger.warning(message)
+            warnings.append(message)
+            return "fade", None, None, ()
+        return "pieces", None, None, pieces
+
+    @staticmethod
+    def _look_chains(
+        parts: Sequence[str | _LookLayer | _TurnedText],
+        inputs: Mapping[int, int],
+        profile: RenderProfile,
+        fps: int,
+        head: str,
+        piece_inputs: Mapping[int, Sequence[int]] | None = None,
+    ) -> tuple[list[str], str, str]:
+        """The text drawn in overlay order on `head`: each run of drawtext filters closes into a
+        label, each look is its picture overlaid on top (`[lk<i>]`, `[vlk<i>]`), each turned
+        plain overlay its turned layer (`[tt<i>]`, `[vtt<i>]`). Returns the chains, the last
+        label and the drawtext filters left for the final chain.
+
+        A picture (one PNG frame, `IMAGE_INPUT_ARGS`) is looped for its time on screen (like the
+        sticker), scaled once to the render size (the PNG is drawn for the 1080x1920 frame),
+        moved (pop: scaled per frame, `eval=frame`; fade/up: `fade` on its alpha), shifted to its
+        start and overlaid centred on its box (`overlay_w/h`, so a popping picture grows about
+        its centre; up: `y` eases LOOK_UP_PX down to 0). `eof_action=pass`: gone at its end. A
+        turn is already in the picture (`turned_look_png`). A look with no time on screen (past
+        the script's end) has no input and draws nothing.
+
+        A turned plain overlay is a `color` canvas the size of its block, filled with the block's
+        40 % box, its lines drawn on it (centred, as drawtext centres them), turned by `rotate` on
+        a transparent canvas just big enough (`_turned_size`), then moved like a picture (none,
+        fade, pop) and overlaid centred on the block's centre."""
+        scale = profile.scale
+        chains: list[str] = []
+        pending: list[str] = []
+        for part in parts:
+            if isinstance(part, str):
+                pending.append(part)
+                continue
+            number = part.index
+            turned = isinstance(part, _TurnedText)
+            if (turned and part.end_ms <= part.start_ms) or (not turned and number not in inputs):
+                continue
+            if pending:
+                chains.append(f"[{head}]{','.join(pending)}[vtx{number}]")
+                head, pending = f"vtx{number}", []
+            life = part.end_ms - part.start_ms
+            if isinstance(part, _LookLayer) and (
+                part.pieces or part.wipe or part.shine or part.motion in OWN_BASE_MOTIONS
+            ):  # a look's own motion (look_motion): wipe, shine, stamp, split, pieces ...
+                picture = part.look.picture
+                centre = (part.look.centre_x, part.look.centre_y)
+                if part.pieces:
+                    own, head = piece_chains(
+                        number=number,
+                        sources=(piece_inputs or {})[number],
+                        pieces=part.pieces,
+                        look=part.look.request.look,
+                        union=(picture.width, picture.height),
+                        centre=centre,
+                        scale=scale,
+                        fps=fps,
+                        head=head,
+                        life_ms=life,
+                        start_ms=part.start_ms,
+                    )
+                else:
+                    own, head = layer_chains(
+                        number=number,
+                        source=inputs[number],
+                        ref=(picture.width, picture.height),
+                        centre=centre,
+                        scale=scale,
+                        fps=fps,
+                        head=head,
+                        life_ms=life,
+                        start_ms=part.start_ms,
+                        motion=part.motion,
+                        wipe=part.wipe,
+                        shine=part.shine,
+                    )
+                chains += own
+                continue
+            if isinstance(part, _TurnedText):
+                block = part.layout
+                padding = max(1, round(BOX_PADDING * scale))
+                font_px = max(8, round(block.font_size * scale))
+                canvas_w = max(2, round(block.width * scale) + 2 * padding)
+                canvas_h = max(
+                    2,
+                    round(block.height * scale),
+                    round(len(block.lines) * TURNED_LINE_ROOM * font_px) + 2 * padding,
+                )
+                width, height = _turned_size(canvas_w, canvas_h, block.rotation)
+                radians = f"{math.radians(block.rotation):.6f}"
+                text = (
+                    f"drawtext=fontfile={FONT_NAME}:textfile={part.file_name}:expansion=none:"
+                    f"fontsize={font_px}:text_align=center:x=(w-text_w)/2:y=(h-text_h)/2"
+                )
+                # drawtext's own box hugs the text (padding all round, centred on the canvas),
+                # drawn first as an opaque box under an invisible text, then taken to 40 % (a box
+                # drawn at 40 % straight onto a transparent canvas would come out at 16 %); the
+                # lines go on top of it.
+                steps = [
+                    f"color=c=black@0:s={canvas_w}x{canvas_h}:r={fps}:d={_seconds(life)},"
+                    f"format=rgba,{text}:fontcolor=black@0:box=1:boxcolor=black@1:"
+                    f"boxborderw={padding},colorchannelmixer=aa=0.4,"
+                    f"{text}:fontcolor=white:borderw={max(1, round(3 * scale))}:"
+                    f"bordercolor={TURNED_BORDER_COLOR}",
+                    f"rotate=a={radians}:ow={width}:oh={height}:c=black@0",
+                ]
+                label, out = f"tt{number}", f"vtt{number}"
+                centre_x, centre_y = block.center_x, block.top + block.height / 2
+            else:
+                picture = part.look.picture
+                width = max(2, round(picture.width * scale))
+                height = max(2, round(picture.height * scale))
+                steps = [
+                    f"[{inputs[number]}:v:0]format=rgba,"
+                    f"loop=loop={math.ceil(life / 1000 * 50) + 5}:"
+                    f"size=1,trim=duration={_seconds(life)},fps={fps},setpts=PTS-STARTPTS"
+                ]
+                if part.motion != "pop" and (width, height) != (picture.width, picture.height):
+                    steps.append(f"scale={width}:{height}:flags=lanczos")
+                label, out = f"lk{number}", f"vlk{number}"
+                centre_x, centre_y = part.look.centre_x, part.look.centre_y
+            if part.motion == "pop":
+                p = f"clip(t/{_seconds(POP_MS)},0,1)"
+                k = f"({_num(POP_FROM)}+{_num(1 - POP_FROM)}*(1-pow(1-{p},3)))"
+                steps.append(
+                    f"scale=w='max(2,round({width}*{k}))':h='max(2,round({height}*{k}))':"
+                    f"eval=frame:flags=lanczos"
+                )
+            fade = min(POP_MS if part.motion == "pop" else FADE_MS, life // 2)
+            if part.motion != "none" and fade > 0:
+                steps.append(f"fade=t=in:st=0:d={_seconds(fade)}:alpha=1")
+                if part.motion == "fade":
+                    steps.append(
+                        f"fade=t=out:st={_seconds(life - fade)}:d={_seconds(fade)}:alpha=1"
+                    )
+            steps.append(f"setpts=PTS+{_seconds(part.start_ms)}/TB[{label}]")
+            chains.append(",".join(steps))
+            y = f"{_num(centre_y * scale)}-overlay_h/2"
+            if part.motion == "up":
+                y += (
+                    f"+{_num(LOOK_UP_PX * scale)}*"
+                    f"pow(1-clip((t-{_seconds(part.start_ms)})/{_seconds(LOOK_UP_MS)},0,1),3)"
+                )
+            chains.append(
+                f"[{head}][{label}]overlay=x='{_num(centre_x * scale)}-overlay_w/2':"
+                f"y='{y}':eof_action=pass:format=auto,format=yuv420p[{out}]"
+            )
+            head = out
+        return chains, head, ",".join(pending) + "," if pending else ""
 
     @staticmethod
     def _punch_layout(
@@ -3020,13 +4693,14 @@ class FilterGraphBuilder:
         reveal = (
             min(TYPEWRITER_MAX_MS, (end - start) // 2) if overlay.animation == "typewriter" else 0
         )
-        filters = [_block_box(layout, scale, start, end)]
+        appears = [start + reveal * number // len(boxes) for number in range(len(boxes))]
+        filters = _reveal_box(layout, boxes, layouter.measure, appears, scale, end)
         files: list[StagedFile] = []
         size = max(8, round(layout.font_size * scale))
         for number, box in enumerate(boxes):
             name = f"overlay_{index:02d}_w{number:02d}.txt"
             files.append(StagedFile(name, text=box.text))
-            appear = start + reveal * number // len(boxes)
+            appear = appears[number]
             colour = ACCENT_COLOR if number in marked else "white"
             filters.append(
                 _word_draw(
@@ -3134,7 +4808,25 @@ class FilterGraphBuilder:
         size = max(8, round(layout.font_size * scale))
         border = max(1, round(3 * scale))
         line = round(layout.font_size * LINE_HEIGHT)
-        filters = [_block_box(layout, scale, start, end)]
+        onsets = [
+            start + reveal * number // len(sizes)
+            for number, count in enumerate(sizes)
+            for _ in range(count)
+        ]
+        swell: list[float] = []  # the factor each word starts at: its box swells with it
+        place = 0
+        for count in sizes:
+            chunk = boxes[place : place + count]
+            span_box = (
+                min(box.x for box in chunk),
+                chunk[0].y,
+                max(box.x + layouter.measure.width(box.text, layout.font_size) for box in chunk),
+                chunk[-1].y + line,
+            )
+            peak = slam_peak(span_box, layout, layouter.zone, SLAM_FROM)
+            swell += [1 + math.floor((peak - 1) * 1000) / 1000] * count
+            place += count
+        filters = _reveal_box(layout, boxes, layouter.measure, onsets, scale, end, swell)
         files: list[StagedFile] = []
         first = 0
         for number, count in enumerate(sizes):
@@ -3176,6 +4868,7 @@ class FilterGraphBuilder:
         scale: float,
         start: int,
         end: int,
+        fps: int = 30,
     ) -> tuple[list[StagedFile], list[str]]:
         """wave, bounce, slide_in, shake_text, color_shift, karaoke: one drawtext per word (two
         for the last two) at the word's measured place (`word_boxes`, one baseline per line with
@@ -3189,7 +4882,26 @@ class FilterGraphBuilder:
         border = max(1, round(3 * scale))
         span = end - start
         seconds = _seconds(start)
-        filters = [_block_box(layout, scale, start, end)]
+        if animation in ("bounce", "slide_in"):  # the words come one after another: so does the box
+            step, motion, fade_ms = (
+                (BOUNCE_STEP_MS, BOUNCE_MS, BOUNCE_ALPHA_MS)
+                if animation == "bounce"
+                else (SLIDE_STEP_MS, SLIDE_MS, SLIDE_MS)
+            )
+            gap = _stagger(count, step, motion, span)
+            filters = _flow_box(
+                layout,
+                boxes,
+                layouter.measure,
+                [start + n * gap for n in range(count)],
+                scale,
+                end,
+                ramp_ms=fade_ms,
+                power=2 if animation == "bounce" else 3,
+                fps=fps,
+            )
+        else:
+            filters = [_block_box(layout, scale, start, end)]
         names = [f"overlay_{index:02d}_w{n:02d}.txt" for n in range(count)]
         files = [StagedFile(name, text=box.text) for name, box in zip(names, boxes, strict=True)]
 

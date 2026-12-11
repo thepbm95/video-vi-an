@@ -14,9 +14,15 @@ from tests.helpers.planning import concept
 
 from vian_studio.planning.claude_client import image_listing
 from vian_studio.planning.prompts import (
+    ConceptRequest,
+    IdeaRequest,
     MenuEntry,
     ShortlistScene,
+    StoryboardRequest,
     TimelineRequest,
+    render_concept_prompt,
+    render_idea_complete_prompt,
+    render_storyboard_prompt,
     render_timeline_prompt,
 )
 from vian_studio.planning.schemas import ConceptDraft
@@ -151,16 +157,79 @@ def fixed_request() -> TimelineRequest:
     )
 
 
-def whole_prompt_length(request: TimelineRequest, *, compact: bool = False) -> int:
+def _with_keyframes(prompt: str, images: tuple[tuple[str, Path], ...]) -> int:
     """The user prompt plus the keyframe listing `complete_json` appends: the same header and
     the same `image_listing` the client uses, with fixed copy paths."""
-    prompt = render_timeline_prompt(request, compact=compact)
-    if not request.images:
+    if not images:
         return len(prompt)
     copies = [Path("vian-claude-fixed") / f"keyframe_{n:02d}.jpg" for n in range(1, KEYFRAMES + 1)]
-    scenes = tuple(scene_id for scene_id, _ in request.images)
+    scenes = tuple(scene_id for scene_id, _ in images)
     header = "\n\nẢnh keyframe (đọc bằng công cụ Read, theo số thứ tự):\n"
     return len(prompt) + len(header) + len(image_listing(copies, scenes))
+
+
+def whole_prompt_length(request: TimelineRequest, *, compact: bool = False) -> int:
+    return _with_keyframes(render_timeline_prompt(request, compact=compact), request.images)
+
+
+def fixed_storyboard_request() -> StoryboardRequest:
+    """The storyboard of the same idea and the same 60 candidate scenes, 8 negative-feedback
+    items and 24 keyframes; the menu and the recent drafts are not in this prompt."""
+    timeline = fixed_request()
+    return StoryboardRequest(
+        concept_id=timeline.concept_id,
+        concept=timeline.concept,
+        shortlist=timeline.shortlist,
+        negative_feedback=timeline.negative_feedback,
+        images=timeline.images,
+        video_format=timeline.video_format,
+    )
+
+
+def whole_storyboard_length(request: StoryboardRequest) -> int:
+    return _with_keyframes(render_storyboard_prompt(request), request.images)
+
+
+def fixed_concept_request() -> ConceptRequest:
+    """The default settings' idea request: the 116-item menu, 20 recent ideas, 10 negative-feedback
+    items, the 30 most used scenes and the 3 formats `Để AI chọn` offers."""
+    menu = _menu()
+    shortlist = _shortlist(menu)
+    return ConceptRequest(
+        pillar="food_craving",
+        pillar_mix={"food_craving": 0.6, "brand_story": 0.4},
+        brand_brief=(
+            "Nhà hàng Vị An (Hà Nội) phục vụ cơm Việt: mâm cơm gia đình, cảm giác như ở nhà, "
+            "sự an yên và lòng hiếu khách. Video không bán hàng trực tiếp, không chạy trend; "
+            "giọng ấm áp, gần gũi, không quảng cáo quá mức."
+        ),
+        count=3,
+        recent_pillars=tuple(("food_craving", "brand_story")[n % 2] for n in range(20)),
+        menu=menu,
+        brand_facts=tuple(
+            {"id": _id("fact", n), "text": f"Dữ kiện thương hiệu số {n}: bếp mở cửa từ sáng sớm"}
+            for n in range(6)
+        ),
+        recent_concepts=tuple(
+            {
+                "concept_id": _id("concept", n),
+                "pillar": "food_craving",
+                "status": "shortlisted",
+                "summary": f"Ý tưởng gần đây số {n}: nồi canh còn sôi trên bếp, hơi nóng bốc lên",
+            }
+            for n in range(20)
+        ),
+        negative_feedback=_negative_feedback(shortlist),
+        scene_usage=tuple(
+            {
+                "scene_id": _id("scene", n),
+                "uses": 3 - n % 3,
+                "last_used_at": "2026-12-01T08:00:00+00:00",
+            }
+            for n in range(30)
+        ),
+        format_options=("story", "slow_closeup", "kitchen"),
+    )
 
 
 # Budget: 36,198 characters, the length of this fixed request after Đợt A (measured 2026-11-11
@@ -182,3 +251,76 @@ def test_the_compact_timeline_prompt_stays_within_budget_and_is_not_longer() -> 
     compact = whole_prompt_length(request, compact=True)
     assert compact <= TIMELINE_PROMPT_BUDGET, compact
     assert compact <= whole_prompt_length(request)
+
+
+# Budget: the storyboard prompt (S2, phase B, storyboard-v2) is a prompt of its own; the timeline
+# prompt above is not touched (its fixed-request text is byte for byte the one of timeline-v18).
+# Measured 2026-12-10: 25,660 characters for the fixed request (23,550 prompt + the keyframe
+# listing), plus 5 % = 26,943. Re-measured 2026-12-11 (storyboard-v2: the Flow line no longer
+# names a credit count, and says the app shows the cost line): 25,713, plus 5 % = 26,998.65,
+# rounded up to 26,999. Of the prompt, 16,370 are the 60 candidate scenes, 4,764 the
+# wording (rule, allow-lists of the format, shot count), 1,394 the negative feedback, 451 the
+# idea, 345 the look options. It has no menu, no recent drafts and no effect catalogue, hence
+# the test below that it stays shorter than the timeline prompt. Raise it only with the
+# manager's approval.
+STORYBOARD_PROMPT_BUDGET = 26_999
+
+# Budget: the idea prompt (concept-v8) had no budget. Measured 2026-12-10 at the start of phase B:
+# 28,011 characters for the fixed request above (116-item menu, 20 recent ideas, 10 negative
+# feedback items, 30 scene usages, 3 offered formats), plus 5 % = 29,411.55, rounded up. It must
+# stay as it is while the timeline and storyboard steps change; raise it only with the manager's
+# approval.
+CONCEPT_PROMPT_BUDGET = 29_412
+
+
+def fixed_idea_request() -> IdeaRequest:
+    """The longest idea the owner may type (1,500 characters of Vietnamese, with diacritics), the
+    116-item menu and the 3 formats `Để AI chọn` offers."""
+    sentence = "Quay nồi cá kho tộ sôi liu riu, hơi nóng bốc lên, bàn tay gắp miếng cá đậm màu. "
+    text = (sentence * 20)[:1500]
+    return IdeaRequest(
+        pillar="food_craving",
+        user_idea=text,
+        brand_brief=fixed_concept_request().brand_brief,
+        menu=_menu(),
+        format_options=("story", "slow_closeup", "kitchen"),
+    )
+
+
+def test_the_whole_storyboard_prompt_stays_within_budget() -> None:
+    length = whole_storyboard_length(fixed_storyboard_request())
+    assert length <= STORYBOARD_PROMPT_BUDGET, length
+
+
+def test_the_storyboard_prompt_is_shorter_than_the_timeline_prompt() -> None:
+    """No menu, no recent drafts and no effect catalogue: it must stay the lighter prompt."""
+    assert whole_storyboard_length(fixed_storyboard_request()) < whole_prompt_length(
+        fixed_request()
+    )
+
+
+# Budget: the prompt that completes the owner's typed idea (idea-complete-v2, phase B, I1) is a
+# prompt of its own; the idea, storyboard and timeline prompts above are not touched. Measured
+# 2026-12-11 at idea-complete-v1: 14,648 characters for the fixed request below (the longest typed
+# idea, 1,500 characters, the 116-item menu, 3 formats), plus 5 % = 15,380.4, rounded up.
+# Re-measured 2026-12-11 at idea-complete-v2: 14,979 characters. The rule now asks for a short
+# shot_query (2–6 words, one subject or one action, examples), states the duration range from the
+# format constants and forbids a credit count in a suggestion. Plus 5 % = 15,727.95, rounded up to
+# 15,728. It has no shortlist, no recent ideas and no feedback.
+IDEA_COMPLETE_PROMPT_BUDGET = 15_728
+
+
+def test_the_whole_idea_complete_prompt_stays_within_budget() -> None:
+    length = len(render_idea_complete_prompt(fixed_idea_request()))
+    assert length <= IDEA_COMPLETE_PROMPT_BUDGET, length
+
+
+def test_the_idea_complete_prompt_is_lighter_than_the_idea_prompt() -> None:
+    assert len(render_idea_complete_prompt(fixed_idea_request())) < len(
+        render_concept_prompt(fixed_concept_request())
+    )
+
+
+def test_the_whole_concept_prompt_stays_within_budget() -> None:
+    length = len(render_concept_prompt(fixed_concept_request()))
+    assert length <= CONCEPT_PROMPT_BUDGET, length

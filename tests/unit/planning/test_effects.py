@@ -328,7 +328,9 @@ def test_the_catalog_follows_the_spec_examples() -> None:
         "letterbox",
     }
     defaults = {key for key, fmt in FORMATS.items() if fmt.end_card_default}
-    assert defaults == {"story", "top3", "kitchen", "guest_pov", "space"}
+    assert defaults == {"story", "top3", "slow_closeup", "kitchen", "guest_pov", "space"}
+    assert FORMATS["slow_closeup"].end_card_default is True
+    assert FORMATS["fast_montage"].end_card_default is False
 
 
 def test_the_end_card_adds_its_length_and_scene_ids_read_stored_panels() -> None:
@@ -346,3 +348,23 @@ def test_the_end_card_adds_its_length_and_scene_ids_read_stored_panels() -> None
     }
     assert stored_scene_ids(data) == ["a", "b", "c"]
     assert stored_scene_ids({}) == [] and stored_scene_ids({"tracks": "x"}) == []
+
+
+def test_slow_closeup_near_ceiling_keeps_body_inside_35s_and_adds_end_card_on_top() -> None:
+    # A valid slow_closeup at the 35 s planning ceiling (hook 4s + 6 details*4s + 2 resolution*3.5s)
+    # validates because fmt.duration_ms (15-35 s) applies to the body, while the 2.5 s end card is
+    # added on top (37.5 s rendered, no trimming of the body).
+    plan = (
+        ("hook", 4000),
+        *(("detail", 4000),) * 6,
+        ("resolution", 3500),
+        ("resolution", 3500),
+    )
+    draft = make_effect_draft(
+        BOUNDS,
+        lambda raw: raw["timeline"].update(end_card=True),
+        video_format="slow_closeup",
+        plan=plan,
+    )
+    assert draft.timeline.target_duration_ms == 35_000
+    assert rendered_duration_ms(draft.timeline.duration_ms, True) == 37_500

@@ -30,7 +30,7 @@ báo lỗi nếu file đó lệch khỏi hằng số trong mã.
 | Cỡ chữ nhỏ nhất trên video (px) | 48 | `rendering/subtitles.py` `MIN_READABLE_SIZE` |
 | Kiểm kỹ thuật: video ngắn nhất (ms) | 13500 | `config.py` `Settings.qc_min_duration_ms` |
 | Kiểm kỹ thuật: video dài nhất (ms) | 61500 | `config.py` `Settings.qc_max_duration_ms` |
-| Kiểm kỹ thuật: khung đen kéo dài quá mức này là lỗi (ms) | 500 | `config.py` `Settings.qc_black_min_ms` |
+| Kiểm kỹ thuật: khung đen kéo dài quá mức này là lỗi (ms) | 30 | `config.py` `Settings.qc_black_min_ms` |
 
 ## Luật tên món (nghiêm)
 

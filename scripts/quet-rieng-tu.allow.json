@@ -22,22 +22,40 @@
     "tests/*"
    ],
    "ly_do": "So gia (day so tuan tu) trong tests/fixtures/brand/menu_ocr.json; khong phai so that cua ai."
+  },
+  {
+   "so": "0901 234 567",
+   "tep": [
+    "tests/*"
+   ],
+   "ly_do": "So gia (day so tuan tu) dung trong test/fixture hoat hoa; khong phai so that cua ai."
   }
  ],
  "emails": [
   {
    "email": "info@cadsondemak.com",
    "tep": [
-    "vi-an/fonts/*"
+    "vi-an/fonts/*",
+    "apps/api/src/vian_studio/rendering/fonts/*",
+    "apps/web/src/app/fonts/*"
    ],
    "ly_do": "Dong ban quyen cua tac gia font Chonburi trong giay phep OFL; OFL bat buoc giu nguyen. Khong phai thong tin cua quan."
   },
   {
    "email": "contact@sansoxygen.com",
    "tep": [
-    "vi-an/fonts/*"
+    "vi-an/fonts/*",
+    "apps/api/src/vian_studio/rendering/fonts/*",
+    "apps/web/src/app/fonts/*"
    ],
    "ly_do": "Dong ban quyen cua tac gia font Sigmar One trong giay phep OFL; OFL bat buoc giu nguyen. Khong phai thong tin cua quan."
+  },
+  {
+   "email": "someone@example.com",
+   "tep": [
+    "tests/fakes/fake_agy_cli.py"
+   ],
+   "ly_do": "Email gia RFC 2606 trong fake CLI dung de kiem thu trang thai dang nhap."
   }
  ],
  "paths": [],
@@ -56,6 +74,11 @@
    "tep": "tests/unit/planning/test_claude_cli.py",
    "loai": "duong dan may",
    "ly_do": "Duong dan gia C:\\\\Users\\\\me trong moi truong gia cua test, khong phai may that."
+  },
+  {
+   "tep": "tests/unit/ai/test_cli_common.py",
+   "loai": "duong dan may",
+   "ly_do": "Duong dan gia C:\\\\Users\\\\Ha Noi\\\\x.txt de kiem thu toml_string voi ky tu co dau, khong phai may that."
   },
   {
    "tep": "tests/unit/tools/test_quet_rieng_tu.py",

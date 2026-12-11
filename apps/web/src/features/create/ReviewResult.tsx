@@ -21,6 +21,8 @@ import {
 import { usePoll } from "@/lib/usePoll";
 import { isJobFinished, resultTimelineId } from "@/lib/jobs";
 import { friendlyError, friendlyJobError, friendlyText, REVISE_REPORT_HINT_TEXT, videoStatusLabel, type FriendlyMessage } from "@/lib/labels";
+import { editorHref } from "@/features/editor/editorViews";
+import { featureFlags } from "@/lib/featureFlags";
 import { aiCheckItems, aiCheckSummary } from "./aiCheck";
 import Notice from "./Notice";
 
@@ -44,7 +46,7 @@ const STATUS_TONE: Partial<Record<RenderStatus, string>> = {
 // In flight or waiting for a person: amber.
 const statusTone = (status: RenderStatus) => STATUS_TONE[status] ?? "bg-amber-500/10 text-amber-300 border-amber-500/30";
 
-const button = "w-full sm:w-auto px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-40";
+const button = "w-full sm:w-auto px-4 py-2 rounded-xl text-sm font-bold disabled:opacity-[0.48]";
 
 export default function ReviewResult({ renderId, status, onChanged, onBackToScript, onOpenTimeline }: ReviewResultProps) {
   const [detail, setDetail] = useState<ReviewDetail | null>(null);
@@ -270,10 +272,20 @@ export default function ReviewResult({ renderId, status, onChanged, onBackToScri
             )}
 
             {status === "revision_requested" && !followUp && (
-              <p className="text-sm text-slate-300">
-                Video cần sửa. Lý do ở “Kết quả AI kiểm tra” bên dưới; kịch bản mới (nếu có) nằm ở{" "}
-                <Link href="/videos" className="underline text-orange-300">Video của tôi</Link>.
-              </p>
+              <div className="space-y-2">
+                <p className="text-sm text-slate-300">
+                  Video cần sửa. Lý do ở “Kết quả AI kiểm tra” bên dưới; kịch bản mới (nếu có) nằm ở{" "}
+                  <Link href="/videos" className="underline text-orange-300">Video của tôi</Link>.
+                </p>
+                {featureFlags.editorV3 && (
+                  <Link
+                    href={editorHref(detail.timeline_id, "ai-bao")}
+                    className={`${button} inline-flex items-center justify-center bg-orange-600 text-white`}
+                  >
+                    Mở AI báo để sửa video
+                  </Link>
+                )}
+              </div>
             )}
             {status === "rejected" && (
               <div className="space-y-2">
@@ -288,15 +300,15 @@ export default function ReviewResult({ renderId, status, onChanged, onBackToScri
               <section aria-label="Tải về" className="space-y-3 p-4 rounded-2xl bg-emerald-950/40 border border-emerald-800/80">
                 <h4 className="text-sm font-bold text-emerald-300">Tải về</h4>
                 {exporting ? (
-                  <p role="status" className="text-sm text-emerald-200">Đang chuẩn bị file tải về…</p>
+                  <p role="status" className="text-sm text-emerald-200">Đang chuẩn bị tệp tải về…</p>
                 ) : exportFailed && followJob ? (
-                  <Notice message={friendlyJobError(followJob, "Chưa chuẩn bị được file tải về.")} />
+                  <Notice message={friendlyJobError(followJob, "Chưa chuẩn bị được tệp tải về.")} />
                 ) : (
                   <>
                     {followLost && followUp?.kind === "export" && (
                       <>
                         {retryFollow}
-                        <p className="text-xs text-emerald-200">Chưa biết file đã chuẩn bị xong chưa. Bạn vẫn có thể thử tải bên dưới.</p>
+                        <p className="text-xs text-emerald-200">Chưa biết tệp đã chuẩn bị xong chưa. Bạn vẫn có thể thử tải bên dưới.</p>
                       </>
                     )}
                     {!coverFailed && (

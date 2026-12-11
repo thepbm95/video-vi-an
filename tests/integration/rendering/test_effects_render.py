@@ -663,3 +663,49 @@ def test_a_side2_clip_renders_at_its_planned_length_and_size(
     left = cell(frame, range(H), range(0, W // 2))
     right = cell(frame, range(H), range(W // 2, W))
     assert cell_difference(left, right) > 1, "the two halves show one and the same picture"
+
+
+def test_zoom_out_with_focus_and_horizontal_source_has_no_black_edges(
+    tmp_path: Path, settings: Settings
+) -> None:
+    """Horizontal 16:9 clip cropped to 9:16 with `zoom_out`, left/right region focus, and
+    `dissolve` transition renders cleanly and produces no `black_edge` findings."""
+    horiz = tmp_path / "horiz.mp4"
+    subprocess.run(
+        [
+            ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=8",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=8",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "64k", str(horiz),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )  # fmt: skip
+
+    def edit(raw: dict[str, Any]) -> None:
+        clip(raw, 1).update(
+            motion="zoom_out",
+            focus={"x": 0.15, "y": 0.5},
+            transition_out="dissolve",
+        )
+        clip(raw, 2).update(
+            motion="zoom_out",
+            focus={"x": 0.85, "y": 0.5},
+            transition_out="cut",
+        )
+
+    draft = make_effect_draft(BOUNDS, edit, video_format="space", pillar="brand_story")
+    output = run(tmp_path, "zoom_out_horiz", settings, draft, assets([horiz], settings))
+    body = draft.timeline.duration_ms
+    qc = TechnicalQcService(settings, resolve_tools(settings))
+    report = qc.check(
+        output,
+        draft.timeline,
+        quality=RenderQuality.PREVIEW,
+        expected_duration_ms=body + END_CARD_MS,
+        end_card_ms=END_CARD_MS,
+    )
+    assert report.metrics["black_edges"] == []
+    assert "black_edge" not in {finding.code for finding in report.findings}

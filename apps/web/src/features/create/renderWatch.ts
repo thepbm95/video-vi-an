@@ -5,10 +5,10 @@ export interface RenderSnapshot {
   timeline: TimelineDetail;
   /** The render job asked for in this session (`?job=`), if known. */
   job: JobOut | null;
-  /** Editorial QC jobs waiting for Claude (account switch, usage limit) while the video is at
+  /** Editorial QC jobs waiting for the AI (account switch, usage limit) while the video is at
    * that stage. Thiếu ở API: a job does not say which render it is for, so every waiting one
-   * counts (they wait for the same Claude account anyway). */
-  claudeWaits?: JobOut[];
+   * counts (they wait for the same AI account anyway). */
+  aiWaits?: JobOut[];
 }
 
 export function renderJobFailed({ job }: RenderSnapshot): boolean {

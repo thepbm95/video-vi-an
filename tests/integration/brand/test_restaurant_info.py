@@ -134,3 +134,19 @@ def test_the_card_content_comes_from_the_saved_info_only() -> None:
     saved = INFO.model_copy(update={"invite": "Ghé Vị An nhé!"})
     assert content_from_info(saved, None, "Bạn chọn món nào?").invite == "Ghé Vị An nhé!"
     assert content_from_info(INFO, None, None).invite is None
+
+
+def test_content_from_info_normalizes_numbered_branch_names() -> None:
+    mixed = INFO.model_copy(
+        update={
+            "branches": [
+                Branch(name="Cơ Sở 1", address="145 Hoàng Cầu"),
+                Branch(name="Cơ sở 2", address="37 Quang Trung"),
+            ]
+        }
+    )
+    content = content_from_info(mixed, None, None)
+    assert content.branches == (
+        ("Cơ sở 1", "145 Hoàng Cầu"),
+        ("Cơ sở 2", "37 Quang Trung"),
+    )

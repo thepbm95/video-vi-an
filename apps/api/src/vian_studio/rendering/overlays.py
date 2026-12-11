@@ -16,6 +16,7 @@ from functools import lru_cache
 from PIL import Image, ImageDraw
 
 from vian_studio.rendering.collage import Rect
+from vian_studio.rendering.effect_place import clamp_centre
 from vian_studio.rendering.subtitles import (
     LINE_HEIGHT,
     REF_HEIGHT,
@@ -38,7 +39,17 @@ STEAM_FOOT = 60  # the region's foot is this far ABOVE the focus: the vapour cli
 STEAM_DEFAULT_FOOT = 840  # no focus: upper middle of the frame (the foot is at this y)
 STEAM_MIN_MS = 1_500  # a clip shorter than this gets no steam
 STEAM_DELAY_MS = 100  # it starts this long after its clip
+STEAM_MIN_AFTER_OPEN_MS = 800  # a lid moment (steam_open_ms) with less than this left: no steam
 STEAM_MAX_MS = 4_000
+# J2-fix round 3: steam is drawn at a fixed place, so on a moving shot it drifts off the pot. A
+# clip whose steam window moves more than this (intelligence/scene_motion.camera_motion: median of
+# the mean |frame - previous frame|, 0-255, at regions_motion_fps on 108x192, decoded from the
+# SOURCE as the render does; the analysis proxies read ~10 % lower) gets none. Measured on the 269
+# live scenes with a pot or wok box (R1c, proxies): 10/25/50/75/90 % = 3.8/7.1/12.4/17.3/24.2.
+# Looked at, source scale: a claypot on a still camera with a flickering flame 8.6, a slight drift
+# 8.8, slight 10.7, camera moving or busy chopsticks 12.5-13.6, the J2 demo claypot (a slow tilt
+# that took the steam onto the soup bowl) 16.5. About 30 % of the pot scenes stay under it.
+STEAM_MAX_CAMERA_MOTION = 10.0
 STEAM_WORK = 3
 STEAM_FADE_IN_S = 0.8
 STEAM_FADE_OUT_S = 0.4
@@ -70,6 +81,10 @@ class SteamPlan:
     on_ms: int
     life_ms: int
     seed: int
+    # a placed steam (`VideoClip.placements`): `rect` is the region at its size (STEAM_W x STEAM_H
+    # times `size`) and the layer is turned by `turn` degrees about its centre
+    size: float = 1.0
+    turn: float = 0.0
 
 
 def steam_rect(focus: tuple[float, float] | None) -> Rect:
@@ -88,13 +103,28 @@ def steam_rect(focus: tuple[float, float] | None) -> Rect:
     return Rect(x, y, STEAM_W, STEAM_H)
 
 
-def steam_timing(clip_start_ms: int, clip_duration_ms: int) -> tuple[int, int] | None:
+def placed_steam_rect(cx: float, cy: float, size: float) -> Rect:
+    """The region of a placed steam: STEAM_W x STEAM_H times `size`, centred on (`cx`, `cy`)
+    (reference px) moved into the safe zone."""
+    width, height = round(STEAM_W * size), round(STEAM_H * size)
+    cx, cy = clamp_centre(cx, cy, width, height)
+    return Rect(round(cx - width / 2), round(cy - height / 2), width, height)
+
+
+def steam_timing(
+    clip_start_ms: int, clip_duration_ms: int, open_ms: int | None = None
+) -> tuple[int, int] | None:
     """`(on_ms, life_ms)` of a clip's steam: from STEAM_DELAY_MS after it starts, for at most
-    STEAM_MAX_MS or what is left of the clip; None for a clip under STEAM_MIN_MS."""
+    STEAM_MAX_MS or what is left of the clip; None for a clip under STEAM_MIN_MS. With `open_ms`
+    (the moment the lid comes off, ms from the start of the clip) it starts then, never before
+    STEAM_DELAY_MS, and None when less than STEAM_MIN_AFTER_OPEN_MS of the clip is left."""
     if clip_duration_ms < STEAM_MIN_MS:
         return None
-    life = min(STEAM_MAX_MS, clip_duration_ms - STEAM_DELAY_MS)
-    return clip_start_ms + STEAM_DELAY_MS, life
+    delay = STEAM_DELAY_MS if open_ms is None else max(STEAM_DELAY_MS, open_ms)
+    left = clip_duration_ms - delay
+    if open_ms is not None and left < STEAM_MIN_AFTER_OPEN_MS:
+        return None
+    return clip_start_ms + delay, min(STEAM_MAX_MS, left)
 
 
 def steam_work_size(scale: float) -> tuple[int, int]:
@@ -125,6 +155,8 @@ def steam_chains(plan: SteamPlan, scale: float, fps: int, head: str, out: str) -
     n = plan.clip
     ws, hs = steam_work_size(scale)
     rw, rh = ws * STEAM_WORK, hs * STEAM_WORK
+    if plan.size != 1.0:  # a placed steam: the same wisps, enlarged or reduced to its size
+        rw, rh = _even_up(rw * plan.size), _even_up(rh * plan.size)
     life = _seconds(plan.life_ms)
     travel = int(STEAM_SPEED * plan.life_ms / 1000) + 12
     tw, th = ws + 28, hs + travel
@@ -160,12 +192,21 @@ def steam_chains(plan: SteamPlan, scale: float, fps: int, head: str, out: str) -
         f"fade=t=in:st=0.1:d={_num(STEAM_FADE_IN_S)},"
         f"fade=t=out:st={_num(fade_out)}:d={_num(STEAM_FADE_OUT_S)},format=gray[sta{n}x]"
     )
-    layer = (
-        f"color=c={STEAM_COLOR}:s={rw}x{rh}:r={fps}:d={life},format=rgb24[stp{n}];"
-        f"[stp{n}][sta{n}x]alphamerge,format=rgba,setpts=PTS+{_seconds(plan.on_ms)}/TB[stm{n}]"
-    )
+    turn = ""
     x = round(plan.rect.x * scale) // 2 * 2
     y = round(plan.rect.y * scale) // 2 * 2
+    if plan.turn:  # turned about its centre on a transparent canvas that holds it
+        radians = math.radians(abs(plan.turn))
+        ow = _even_up(rw * math.cos(radians) + rh * math.sin(radians))
+        oh = _even_up(rw * math.sin(radians) + rh * math.cos(radians))
+        turn = f",rotate=a={math.radians(plan.turn):.6f}:ow={ow}:oh={oh}:c=black@0"
+        x = round((plan.rect.x + plan.rect.w / 2) * scale - ow / 2) // 2 * 2
+        y = round((plan.rect.y + plan.rect.h / 2) * scale - oh / 2) // 2 * 2
+    layer = (
+        f"color=c={STEAM_COLOR}:s={rw}x{rh}:r={fps}:d={life},format=rgb24[stp{n}];"
+        f"[stp{n}][sta{n}x]alphamerge,format=rgba{turn},"
+        f"setpts=PTS+{_seconds(plan.on_ms)}/TB[stm{n}]"
+    )
     overlay = (
         f"[{head}][stm{n}]overlay=x={x}:y={y}:eof_action=pass:format=auto,format=yuv420p[{out}]"
     )
@@ -237,20 +278,25 @@ def _even_up(value: float) -> int:
 
 
 def fit_glass_text(
-    name: str, measure: "TextMeasure"
+    name: str, measure: "TextMeasure", scale: float = 1.0
 ) -> tuple[tuple[str, ...], int, int, int] | None:
     """`(lines, font_size, width, height)` of the box for `name`: one line at the biggest of
     GLASS_SIZES that fits the safe width, else the name wrapped into at most GLASS_MAX_LINES lines
-    at the smallest; None when even that does not fit (or the name is empty)."""
+    at the smallest; None when even that does not fit (or the name is empty). A placed tag has a
+    `scale`: the sizes are those times it (never under GLASS_SIZES[-1], the readable minimum)."""
     words = name.split()
     if not words:
         return None
     inner = REF_WIDTH - 2 * max(SAFE_ZONE.left, SAFE_ZONE.right) - 2 * GLASS_PAD_X
     text = " ".join(words)
-    for size in GLASS_SIZES:
+    sizes: tuple[int, ...] = GLASS_SIZES
+    if scale != 1.0:
+        floor = GLASS_SIZES[-1]
+        sizes = tuple(sorted({max(floor, round(s * scale)) for s in GLASS_SIZES}, reverse=True))
+    for size in sizes:
         if measure.width(text, size) <= inner:
             return _glass_box((text,), size, measure)
-    size = GLASS_SIZES[-1]
+    size = sizes[-1]
     lines: list[str] = []
     current = ""
     for word in words:
@@ -417,6 +463,8 @@ class ChecklistPlan:
     rect: Rect
     on_ms: int
     off_ms: int
+    # a placed checklist (`Timeline.checklist_at`): the block is this much bigger than usual
+    size: float = 1.0
 
 
 def checklist_tick_time(clip_start_ms: int, clip_duration_ms: int) -> int:
@@ -466,8 +514,9 @@ class ChecklistPixels:
 
 def checklist_pixels(plan: ChecklistPlan, scale: float) -> ChecklistPixels:
     rows = len(plan.rows)
-    row, gap = max(2, round(CHECK_ROW * scale)), max(1, round(CHECK_GAP * scale))
-    pad, icon = round(CHECK_PAD * scale), max(2, round(CHECK_ICON * scale))
+    grown = scale * plan.size  # 1.0 times: the same numbers as ever
+    row, gap = max(2, round(CHECK_ROW * grown)), max(1, round(CHECK_GAP * grown))
+    pad, icon = round(CHECK_PAD * grown), max(2, round(CHECK_ICON * grown))
     return ChecklistPixels(
         width=_even_up(plan.rect.w * scale),
         height=rows * row + (rows - 1) * gap,
@@ -475,7 +524,7 @@ def checklist_pixels(plan: ChecklistPlan, scale: float) -> ChecklistPixels:
         gap=gap,
         pad=pad,
         icon=icon,
-        text_x=pad + icon + round(CHECK_TEXT_GAP * scale),
+        text_x=pad + icon + round(CHECK_TEXT_GAP * grown),
         x=round(plan.rect.x * scale) // 2 * 2,
         y=round(plan.rect.y * scale) // 2 * 2,
     )

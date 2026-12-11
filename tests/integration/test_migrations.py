@@ -42,6 +42,7 @@ EXTRA_TABLES = {
     "feedback_items",
     "feedback_scenes",
     "dish_labels",
+    "feedback_events",
 }
 
 REQUIRED_INDEXES = {

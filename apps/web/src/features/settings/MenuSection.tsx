@@ -8,6 +8,7 @@ import {
   type MenuItemOut,
 } from "@/lib/api";
 import { fold } from "@/lib/foldText";
+import FilePick from "@/components/FilePick";
 
 interface Props {
   /** Name of the signed-in reviewer, recorded by the server as the approver. */
@@ -22,12 +23,35 @@ function isJsonFile(file: File): boolean {
   return file.name.toLowerCase().endsWith(".json") || file.type === "application/json";
 }
 
+/* Chữ cái đầu của tên món (đã bỏ dấu); tên không bắt đầu bằng A-Z vào nhóm "#". */
+function letterOf(name: string): string {
+  const ch = fold(name).trim().charAt(0).toUpperCase();
+  return /[A-Z]/.test(ch) ? ch : "#";
+}
+
+function groupByLetter(list: MenuItemOut[]): [string, MenuItemOut[]][] {
+  const groups = new Map<string, MenuItemOut[]>();
+  for (const item of list) {
+    const key = letterOf(item.canonical_name);
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b)))
+    .map(([letter, group]) => [
+      letter,
+      [...group].sort((x, y) => x.canonical_name.localeCompare(y.canonical_name, "vi")),
+    ]);
+}
+
 export default function MenuSection({ reviewerName }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<MenuItemOut[]>([]);
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   const [file, setFile] = useState<File | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -59,6 +83,10 @@ export default function MenuSection({ reviewerName }: Props) {
         fold(item.canonical_name).includes(q) || item.aliases.some((a) => fold(a).includes(q))
     );
   }, [items, query]);
+
+  // Đang tìm thì luôn hiện kết quả; không tìm thì danh sách thu gọn tới khi bấm mở.
+  const searching = query.trim() !== "";
+  const showList = expanded || searching;
 
   const requestImport = () => {
     setImportError(null);
@@ -133,17 +161,17 @@ export default function MenuSection({ reviewerName }: Props) {
           <label htmlFor="menu-file" className="block text-xs font-medium text-slate-400">
             Tệp thực đơn của chủ quán
           </label>
-          <input
+          <FilePick
             id="menu-file"
-            ref={fileRef}
-            type="file"
+            inputRef={fileRef}
             accept=".json,application/json"
+            buttonLabel="Chọn tệp"
+            fileName={file?.name ?? null}
             onChange={(e) => {
               setFile(e.target.files?.[0] ?? null);
               setConfirming(false);
               setImportError(null);
             }}
-            className="w-full text-xs text-slate-300"
           />
         </div>
 
@@ -177,7 +205,7 @@ export default function MenuSection({ reviewerName }: Props) {
                 type="button"
                 disabled={importing}
                 onClick={confirmImport}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-[0.48] text-white text-xs font-bold"
               >
                 Xác nhận nhập và duyệt
               </button>
@@ -225,21 +253,38 @@ export default function MenuSection({ reviewerName }: Props) {
           <p className="text-xs text-slate-500">Không có món nào khớp với từ khoá.</p>
         )}
 
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {filtered.map((item) => (
-            <li
-              key={item.id}
-              className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs"
-            >
-              <span className="font-semibold text-white">{item.canonical_name}</span>
-              {item.aliases.length > 0 && (
-                <span className="block text-slate-500 mt-0.5">
-                  Tên gọi khác: {item.aliases.join(", ")}
-                </span>
-              )}
-            </li>
+        {items.length > 0 && !searching && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            className="text-xs font-semibold text-orange-400 hover:text-orange-300"
+          >
+            {expanded ? "Thu gọn danh sách" : "Mở danh sách món"}
+          </button>
+        )}
+
+        {showList &&
+          groupByLetter(filtered).map(([letter, group]) => (
+            <div key={letter} className="space-y-2">
+              <h4 className="text-xs font-bold text-orange-300">{letter}</h4>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {group.map((item) => (
+                  <li
+                    key={item.id}
+                    className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs"
+                  >
+                    <span className="font-semibold text-white">{item.canonical_name}</span>
+                    {item.aliases.length > 0 && (
+                      <span className="block text-slate-500 mt-0.5">
+                        Tên gọi khác: {item.aliases.join(", ")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
       </div>
     </section>
   );

@@ -13,7 +13,7 @@ const clip = (index: number, start: number, duration: number, keyframes: string[
   timeline_in_ms: start,
   layout: "single",
   panels: [],
-  scene: { id: `scene-${index}`, start_ms: 0, end_ms: duration, keyframe_urls: keyframes, transcript: null, dishes: [], owner_confirmed: false },
+  scene: { id: `scene-${index}`, start_ms: 0, end_ms: duration, keyframe_urls: keyframes, transcript: null, dishes: [], owner_confirmed: false, has_source_text: false },
   source: null,
 });
 
@@ -31,7 +31,7 @@ const cut = (
   ...clip(index, index * 10000, sourceOut - sourceIn),
   source_in_ms: sourceIn,
   source_out_ms: sourceOut,
-  scene: { id: `scene-${index}`, start_ms: sceneStart, end_ms: sceneEnd, keyframe_urls: keyframes, transcript: null, dishes: [], owner_confirmed: false },
+  scene: { id: `scene-${index}`, start_ms: sceneStart, end_ms: sceneEnd, keyframe_urls: keyframes, transcript: null, dishes: [], owner_confirmed: false, has_source_text: false },
 });
 
 const panel = (sceneId: string, keyframes: string[]): Panel => ({
@@ -39,7 +39,7 @@ const panel = (sceneId: string, keyframes: string[]): Panel => ({
   source_in_ms: 0,
   source_out_ms: 2000,
   label: null,
-  scene: { id: sceneId, start_ms: 0, end_ms: 9000, keyframe_urls: keyframes, transcript: null, dishes: [], owner_confirmed: false },
+  scene: { id: sceneId, start_ms: 0, end_ms: 9000, keyframe_urls: keyframes, transcript: null, dishes: [], owner_confirmed: false, has_source_text: false },
 });
 
 describe("SceneStrip: dải cảnh của kịch bản", () => {
