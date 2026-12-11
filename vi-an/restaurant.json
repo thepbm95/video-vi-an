@@ -1,0 +1,15 @@
+{
+ "display_name": "Nhà Hàng Vị An",
+ "branches": [
+  {
+   "name": "Cơ Sở 1",
+   "address": "145 Hoàng Cầu, Phường Đống Đa, Hà Nội"
+  },
+  {
+   "name": "Cơ sở 2",
+   "address": "37 Quang Trung, Phường Cửa Nam, Hà Nội"
+  }
+ ],
+ "hotline": "0904 816 145",
+ "invite": "Đặt Bàn"
+}

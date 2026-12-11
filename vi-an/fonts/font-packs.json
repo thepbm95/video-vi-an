@@ -1,0 +1,126 @@
+{
+ "schema": 1,
+ "ghi_chu": "Bộ chữ trên video: bộ chính \"vi_an\" (Baloo 2 + Be Vietnam Pro, chủ quán chọn) và 9 bộ p1-p9 chủ quán đã xem. Tối đa 2 font mỗi video. Các tệp font nằm cùng thư mục, mỗi họ có OFL-<họ>.txt. Đây là ghi chép từ mã giai đoạn B của studio; bản mã hiện tại trong gói chưa dùng các font này (chữ hiện dùng font hệ thống).",
+ "packs": [
+  {
+   "id": "vi_an",
+   "ten": "Bộ chính Vị An",
+   "tieu_de": {
+    "font": "Baloo 2 (ExtraBold 800)",
+    "tep": "Baloo2[wght].ttf"
+   },
+   "phu": {
+    "font": "Be Vietnam Pro (SemiBold; thêm Bold)",
+    "tep": "BeVietnamPro-SemiBold.ttf"
+   }
+  },
+  {
+   "id": "p1",
+   "ten": "Sang trọng ấm cúng",
+   "tieu_de": {
+    "font": "Playfair Display (700)",
+    "tep": "PlayfairDisplay[wght].ttf"
+   },
+   "phu": {
+    "font": "Be Vietnam Pro Light",
+    "tep": "BeVietnamPro-Light.ttf"
+   }
+  },
+  {
+   "id": "p2",
+   "ten": "Hiện đại tối giản",
+   "tieu_de": {
+    "font": "Bricolage Grotesque (800)",
+    "tep": "BricolageGrotesque[opsz,wdth,wght].ttf"
+   },
+   "phu": {
+    "font": "Plus Jakarta Sans (600)",
+    "tep": "PlusJakartaSans[wght].ttf"
+   }
+  },
+  {
+   "id": "p3",
+   "ten": "Trẻ trung vui nhộn",
+   "tieu_de": {
+    "font": "Paytone One",
+    "tep": "PaytoneOne-Regular.ttf"
+   },
+   "phu": {
+    "font": "Nunito (800)",
+    "tep": "Nunito[wght].ttf"
+   }
+  },
+  {
+   "id": "p4",
+   "ten": "Viết tay nghệ thuật",
+   "tieu_de": {
+    "font": "Playwrite VN (400)",
+    "tep": "PlaywriteVN[wght].ttf"
+   },
+   "phu": {
+    "font": "Lora (600)",
+    "tep": "Lora[wght].ttf"
+   }
+  },
+  {
+   "id": "p5",
+   "ten": "Truyền thống Việt, hoài niệm Hà Nội",
+   "tieu_de": {
+    "font": "Fraunces (800)",
+    "tep": "Fraunces[SOFT,WONK,opsz,wght].ttf"
+   },
+   "phu": {
+    "font": "Lora (600)",
+    "tep": "Lora[wght].ttf"
+   }
+  },
+  {
+   "id": "p6",
+   "ten": "Đường phố, nhịp bếp",
+   "tieu_de": {
+    "font": "Phudu (800)",
+    "tep": "Phudu[wght].ttf"
+   },
+   "phu": {
+    "font": "Barlow Condensed Bold",
+    "tep": "BarlowCondensed-Bold.ttf"
+   }
+  },
+  {
+   "id": "p7",
+   "ten": "Bistro",
+   "tieu_de": {
+    "font": "Chonburi",
+    "tep": "Chonburi-Regular.ttf"
+   },
+   "phu": {
+    "font": "Inter (600)",
+    "tep": "Inter[opsz,wght].ttf"
+   }
+  },
+  {
+   "id": "p8",
+   "ten": "Cổ điển retro",
+   "tieu_de": {
+    "font": "Sigmar One",
+    "tep": "SigmarOne-Regular.ttf"
+   },
+   "phu": {
+    "font": "Nunito (800)",
+    "tep": "Nunito[wght].ttf"
+   }
+  },
+  {
+   "id": "p9",
+   "ten": "Thanh lịch tối giản",
+   "tieu_de": {
+    "font": "Newsreader (400)",
+    "tep": "Newsreader[opsz,wght].ttf"
+   },
+   "phu": {
+    "font": "Inter (500)",
+    "tep": "Inter[opsz,wght].ttf"
+   }
+  }
+ ]
+}

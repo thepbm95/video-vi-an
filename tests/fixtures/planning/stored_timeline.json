@@ -1,0 +1,166 @@
+{
+  "beats": [
+    {
+      "role": "hook",
+      "start_ms": 0,
+      "end_ms": 2000,
+      "description": "hook beat",
+      "scene_ids": [
+        "scene-1"
+      ]
+    },
+    {
+      "role": "preparation",
+      "start_ms": 2000,
+      "end_ms": 6000,
+      "description": "preparation beat",
+      "scene_ids": [
+        "scene-2"
+      ]
+    },
+    {
+      "role": "food",
+      "start_ms": 6000,
+      "end_ms": 20000,
+      "description": "food beat",
+      "scene_ids": [
+        "scene-3",
+        "scene-4",
+        "scene-5"
+      ]
+    },
+    {
+      "role": "experience",
+      "start_ms": 20000,
+      "end_ms": 25000,
+      "description": "experience beat",
+      "scene_ids": [
+        "scene-6"
+      ]
+    },
+    {
+      "role": "interaction",
+      "start_ms": 25000,
+      "end_ms": 28000,
+      "description": "interaction beat",
+      "scene_ids": [
+        "scene-7"
+      ]
+    }
+  ],
+  "timeline": {
+    "schema_version": "1.0",
+    "concept_id": "concept-1",
+    "title": "Mâm cơm này khiến bạn muốn tan làm sớm",
+    "pillar": "food_craving",
+    "target_duration_ms": 28000,
+    "hook": "Mâm cơm này khiến bạn muốn tan làm sớm",
+    "tracks": {
+      "video": [
+        {
+          "scene_id": "scene-1",
+          "source_in_ms": 10000,
+          "source_out_ms": 12000,
+          "timeline_in_ms": 0,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut"
+        },
+        {
+          "scene_id": "scene-2",
+          "source_in_ms": 10000,
+          "source_out_ms": 14000,
+          "timeline_in_ms": 2000,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut"
+        },
+        {
+          "scene_id": "scene-3",
+          "source_in_ms": 10000,
+          "source_out_ms": 15000,
+          "timeline_in_ms": 6000,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut",
+          "layout": "split2",
+          "panels": [
+            {
+              "scene_id": "scene-20",
+              "source_in_ms": 10000,
+              "source_out_ms": 15000
+            }
+          ]
+        },
+        {
+          "scene_id": "scene-4",
+          "source_in_ms": 10000,
+          "source_out_ms": 15000,
+          "timeline_in_ms": 11000,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut",
+          "motion": "zoom_in",
+          "look": "warm"
+        },
+        {
+          "scene_id": "scene-5",
+          "source_in_ms": 10000,
+          "source_out_ms": 14000,
+          "timeline_in_ms": 16000,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut"
+        },
+        {
+          "scene_id": "scene-6",
+          "source_in_ms": 10000,
+          "source_out_ms": 15000,
+          "timeline_in_ms": 20000,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut"
+        },
+        {
+          "scene_id": "scene-7",
+          "source_in_ms": 10000,
+          "source_out_ms": 13000,
+          "timeline_in_ms": 25000,
+          "crop_mode": "smart_9_16",
+          "transition_out": "cut"
+        }
+      ],
+      "text": [
+        {
+          "text": "Mâm cơm này khiến bạn muốn tan làm sớm",
+          "start_ms": 0,
+          "end_ms": 2000,
+          "style": "hook_primary",
+          "position": null
+        },
+        {
+          "text": "Bạn chọn món nào?",
+          "start_ms": 25500,
+          "end_ms": 28000,
+          "style": "cta",
+          "position": null,
+          "animation": "pop"
+        }
+      ],
+      "audio": {
+        "music_asset_id": null,
+        "keep_source_audio": true,
+        "ducking": true,
+        "voiceover": {
+          "enabled": false,
+          "script": null,
+          "voice_profile_id": null,
+          "start_ms": null,
+          "max_duration_ms": 8000
+        }
+      }
+    },
+    "caption": "Nếu được chọn một món trong mâm này, bạn chọn món nào?",
+    "hashtags": [
+      "nhahangvian",
+      "comviet",
+      "hanoi"
+    ],
+    "claims": [],
+    "editor_notes": []
+  }
+}

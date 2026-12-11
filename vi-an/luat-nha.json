@@ -1,0 +1,173 @@
+{
+ "schema": 1,
+ "ghi_chu": "Luật nhà Vị An: các giới hạn dựng video mà mã studio tự giữ (planning/effects.py và các file ghi ở cột module). Không nằm trong cơ sở dữ liệu. Bài test tests/unit/tools/test_luat_nha.py kiểm file này luôn khớp hằng số trong mã.",
+ "rules": [
+  {
+   "id": "shake_toi_da",
+   "noi_dung": "Cảnh rung (shake): tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_SHAKES",
+   "gia_tri": 2
+  },
+  {
+   "id": "bw_reveal_toi_da",
+   "noi_dung": "Đen trắng nở màu: tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_BW_REVEALS",
+   "gia_tri": 1
+  },
+  {
+   "id": "polaroid_toi_da",
+   "noi_dung": "Thẻ ảnh nghiêng (polaroid): tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_POLAROIDS",
+   "gia_tri": 1
+  },
+  {
+   "id": "freeze_push_toi_da",
+   "noi_dung": "Đứng hình rồi đẩy vào (freeze_push): tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_FREEZE_PUSHES",
+   "gia_tri": 1
+  },
+  {
+   "id": "speed_ramp_toi_da",
+   "noi_dung": "Đổi tốc độ (speed_ramp): tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_SPEED_RAMPS",
+   "gia_tri": 1
+  },
+  {
+   "id": "boomerang_toi_da",
+   "noi_dung": "Chiếu đi chiếu lại (boomerang): tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_BOOMERANGS",
+   "gia_tri": 1
+  },
+  {
+   "id": "shutter_toi_da",
+   "noi_dung": "Màn trập (shutter): tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_SHUTTERS",
+   "gia_tri": 1
+  },
+  {
+   "id": "marker_toi_da",
+   "noi_dung": "Chữ gạch nhấn (marker): tối đa mỗi video, cái sau thành chữ sáng",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_MARKERS",
+   "gia_tri": 2
+  },
+  {
+   "id": "the_kinh_toi_da",
+   "noi_dung": "Thẻ kính (glass_tag): tối đa số cảnh mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_GLASS_TAGS",
+   "gia_tri": 2
+  },
+  {
+   "id": "hoi_nuoc_toi_da",
+   "noi_dung": "Hơi nóng (steam): tối đa số cảnh mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_STEAMS",
+   "gia_tri": 2
+  },
+  {
+   "id": "sticker_toi_da",
+   "noi_dung": "Sticker: tối đa mỗi video",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_STICKERS",
+   "gia_tri": 2
+  },
+  {
+   "id": "sticker_cach_nhau_ms",
+   "noi_dung": "Hai sticker bắt đầu cách nhau ít nhất (ms)",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "STICKER_GAP_MS",
+   "gia_tri": 8000
+  },
+  {
+   "id": "hieu_ung_lon_cach_nhau_ms",
+   "noi_dung": "Hai hiệu ứng lớn bắt đầu cách nhau ít nhất (ms)",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "BIG_EFFECT_GAP_MS",
+   "gia_tri": 5000
+  },
+  {
+   "id": "chuyen_canh_manh_toi_da",
+   "noi_dung": "Chuyển cảnh mạnh: tối đa mỗi video (còn lại là chuyển cảnh nhẹ)",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "MAX_STRONG_TRANSITIONS",
+   "gia_tri": 2
+  },
+  {
+   "id": "chuyen_canh_nhe",
+   "noi_dung": "Các chuyển cảnh nhẹ (không tính vào mức tối đa)",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "SOFT_TRANSITIONS",
+   "gia_tri": [
+    "cut",
+    "match_cut",
+    "dissolve",
+    "fade_black",
+    "blur"
+   ]
+  },
+  {
+   "id": "thoi_gian_doc_moi_tu_ms",
+   "noi_dung": "Chữ trên hình: thời gian đọc mỗi từ (ms)",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "READ_MS_PER_WORD",
+   "gia_tri": 300
+  },
+  {
+   "id": "thoi_gian_doc_toi_thieu_ms",
+   "noi_dung": "Chữ trên hình: thời gian đọc tối thiểu (ms)",
+   "module": "vian_studio.planning.effects",
+   "hang_so": "READ_MIN_MS",
+   "gia_tri": 1000
+  },
+  {
+   "id": "cau_mo_dau_toi_da_tu",
+   "noi_dung": "Câu mở đầu (hook): tối đa số từ",
+   "module": "vian_studio.planning.schemas",
+   "hang_so": "MAX_HOOK_WORDS",
+   "gia_tri": 14
+  },
+  {
+   "id": "doc_loi_moi_tu_ms",
+   "noi_dung": "Lời đọc: thời gian cho mỗi từ (ms)",
+   "module": "vian_studio.planning.schemas",
+   "hang_so": "VOICEOVER_MS_PER_WORD",
+   "gia_tri": 250
+  },
+  {
+   "id": "co_chu_nho_nhat_px",
+   "noi_dung": "Cỡ chữ nhỏ nhất trên video (px)",
+   "module": "vian_studio.rendering.subtitles",
+   "hang_so": "MIN_READABLE_SIZE",
+   "gia_tri": 48
+  },
+  {
+   "id": "video_ngan_nhat_ms",
+   "noi_dung": "Kiểm kỹ thuật: video ngắn nhất (ms)",
+   "module": "vian_studio.config",
+   "hang_so": "Settings.qc_min_duration_ms",
+   "gia_tri": 13500
+  },
+  {
+   "id": "video_dai_nhat_ms",
+   "noi_dung": "Kiểm kỹ thuật: video dài nhất (ms)",
+   "module": "vian_studio.config",
+   "hang_so": "Settings.qc_max_duration_ms",
+   "gia_tri": 61500
+  },
+  {
+   "id": "khung_den_toi_da_ms",
+   "noi_dung": "Kiểm kỹ thuật: khung đen kéo dài quá mức này là lỗi (ms)",
+   "module": "vian_studio.config",
+   "hang_so": "Settings.qc_black_min_ms",
+   "gia_tri": 500
+  }
+ ]
+}

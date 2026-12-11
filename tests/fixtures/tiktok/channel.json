@@ -1,0 +1,44 @@
+{
+  "_type": "playlist",
+  "id": "vianrestaurant",
+  "title": "Vi An Restaurant",
+  "uploader": "vianrestaurant",
+  "entries": [
+    {
+      "id": "7300000000000000001",
+      "url": "https://www.tiktok.com/@vianrestaurant/video/7300000000000000001",
+      "title": "Bun bo Hue sang nay",
+      "description": "Bun bo Hue nong hoi #vian",
+      "duration": 23.4,
+      "timestamp": 1700000000,
+      "uploader": "vianrestaurant",
+      "view_count": 1200,
+      "like_count": 85
+    },
+    {
+      "id": "7300000000000000002",
+      "url": "https://www.tiktok.com/@vianrestaurant/video/7300000000000000002",
+      "title": "Banh xeo gion",
+      "duration": 31,
+      "timestamp": 1700100000,
+      "uploader": "vianrestaurant"
+    },
+    {
+      "id": "7300000000000000002",
+      "url": "https://www.tiktok.com/@vianrestaurant/video/7300000000000000002",
+      "title": "Banh xeo gion (repeated by extractor)"
+    },
+    {
+      "url": "https://www.tiktok.com/@vianrestaurant/video/unknown",
+      "title": "Entry without an id"
+    },
+    {
+      "id": "7300000000000000003",
+      "title": "Entry without a url"
+    },
+    {
+      "id": "7300000000000000004",
+      "url": "https://www.tiktok.com/@vianrestaurant/video/7300000000000000004"
+    }
+  ]
+}

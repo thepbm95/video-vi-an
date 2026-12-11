@@ -1,0 +1,68 @@
+{
+ "schema": 1,
+ "note": "Bài học Báo sai của nhân viên (ẩn danh). Không có bảng feedback_events trong bản mã này.",
+ "lessons": [
+  {
+   "created_by": "nhân viên",
+   "kind": "bad_cut",
+   "reason": "cảnh 15 là nguyên full mâm cơm chứ không phải về mỗi món chả cá lăng",
+   "active": true,
+   "created_at": "2026-11-07T15:49:00.923473Z",
+   "scenes": [
+    {
+     "clip": "94.mp4",
+     "sha256": "f99ce6a3fa5d12cb0b2ec5b1d005d5909207af93a328c444a14bb0a6afa7d02b",
+     "start_ms": 18708,
+     "end_ms": 21917,
+     "wrong_dish": null,
+     "right_dish": null,
+     "effect": "demote"
+    }
+   ]
+  },
+  {
+   "created_by": "nhân viên",
+   "kind": "bad_idea",
+   "reason": "đây là chỉ tập trung giới thiệu món mới trong khi clip nói về bày món ăn",
+   "active": true,
+   "created_at": "2026-11-07T16:38:15.931810Z",
+   "scenes": []
+  },
+  {
+   "created_by": "nhân viên",
+   "kind": "bad_cut",
+   "reason": "cảnh ghép 3 grid bị nhầm món ăn",
+   "active": true,
+   "created_at": "2026-11-11T02:44:51.414375Z",
+   "scenes": [
+    {
+     "clip": "19.mp4",
+     "sha256": "3c82f79939163c9e4e3390fb56fb559fd8f777d736d89427d2573923ab430ba7",
+     "start_ms": 57042,
+     "end_ms": 60500,
+     "wrong_dish": null,
+     "right_dish": null,
+     "effect": "demote"
+    },
+    {
+     "clip": "38.mp4",
+     "sha256": "7e2c982b98c83e6764172cdd07f8e259395285dbd5d14b983e4e55007ff1f232",
+     "start_ms": 12542,
+     "end_ms": 13750,
+     "wrong_dish": null,
+     "right_dish": null,
+     "effect": "demote"
+    },
+    {
+     "clip": "49.mp4",
+     "sha256": "13d36158df35cc9584a49afa124ab545f79813943c032734d834276f29a74445",
+     "start_ms": 0,
+     "end_ms": 2417,
+     "wrong_dish": null,
+     "right_dish": null,
+     "effect": "demote"
+    }
+   ]
+  }
+ ]
+}

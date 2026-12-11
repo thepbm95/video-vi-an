@@ -1,0 +1,81 @@
+{
+ "ghi_chu": "Muc duoc giu co chu dich khi quet rieng tu. Moi muc phai co ly do. Chi them muc moi sau khi da kiem day la thong tin cong khai hoac du lieu gia.",
+ "phones": [
+  {
+   "so": "0904 816 145",
+   "tep": [
+    "vi-an/restaurant.json"
+   ],
+   "ly_do": "Hotline cong khai cua quan: nam trong Cai dat > Thong tin nha hang cua studio dang chay va hien tren website cong khai cua quan. Thong tin cong khai duoc phep giu."
+  },
+  {
+   "so": "0912 345 678",
+   "tep": [
+    "tests/*",
+    "apps/web/src/*"
+   ],
+   "ly_do": "So gia (day so tuan tu) dung trong test/fixture; khong phai so that cua ai."
+  },
+  {
+   "so": "0909 123 456",
+   "tep": [
+    "tests/*"
+   ],
+   "ly_do": "So gia (day so tuan tu) trong tests/fixtures/brand/menu_ocr.json; khong phai so that cua ai."
+  }
+ ],
+ "emails": [
+  {
+   "email": "info@cadsondemak.com",
+   "tep": [
+    "vi-an/fonts/*"
+   ],
+   "ly_do": "Dong ban quyen cua tac gia font Chonburi trong giay phep OFL; OFL bat buoc giu nguyen. Khong phai thong tin cua quan."
+  },
+  {
+   "email": "contact@sansoxygen.com",
+   "tep": [
+    "vi-an/fonts/*"
+   ],
+   "ly_do": "Dong ban quyen cua tac gia font Sigmar One trong giay phep OFL; OFL bat buoc giu nguyen. Khong phai thong tin cua quan."
+  }
+ ],
+ "paths": [],
+ "waive": [
+  {
+   "tep": "tests/unit/jobs/test_job_service.py",
+   "loai": "khoa/bi mat",
+   "ly_do": "Chuoi gia \"sk-ant-abc123...\" de kiem thu rang loi tu CLI bi che khoa truoc khi ghi log."
+  },
+  {
+   "tep": "tests/unit/planning/test_claude_cli.py",
+   "loai": "khoa/bi mat",
+   "ly_do": "Chuoi gia \"sk-ant-api-should-not-leak\" de kiem thu bien ANTHROPIC_* khong bi truyen cho CLI."
+  },
+  {
+   "tep": "tests/unit/planning/test_claude_cli.py",
+   "loai": "duong dan may",
+   "ly_do": "Duong dan gia C:\\\\Users\\\\me trong moi truong gia cua test, khong phai may that."
+  },
+  {
+   "tep": "tests/unit/tools/test_quet_rieng_tu.py",
+   "loai": "email",
+   "ly_do": "Email, duong dan, khoa API, so dien thoai GIA co y dat trong test de kiem tra bo quet that su bat duoc; khong phai du lieu that."
+  },
+  {
+   "tep": "tests/unit/tools/test_quet_rieng_tu.py",
+   "loai": "duong dan may",
+   "ly_do": "Email, duong dan, khoa API, so dien thoai GIA co y dat trong test de kiem tra bo quet that su bat duoc; khong phai du lieu that."
+  },
+  {
+   "tep": "tests/unit/tools/test_quet_rieng_tu.py",
+   "loai": "khoa/bi mat",
+   "ly_do": "Email, duong dan, khoa API, so dien thoai GIA co y dat trong test de kiem tra bo quet that su bat duoc; khong phai du lieu that."
+  },
+  {
+   "tep": "tests/unit/tools/test_quet_rieng_tu.py",
+   "loai": "so dien thoai",
+   "ly_do": "Email, duong dan, khoa API, so dien thoai GIA co y dat trong test de kiem tra bo quet that su bat duoc; khong phai du lieu that."
+  }
+ ]
+}

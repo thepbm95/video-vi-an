@@ -1,0 +1,69 @@
+"use client";
+
+import React, { useState } from "react";
+import { Clock } from "lucide-react";
+import { ApiError, retryJob, type JobOut } from "@/lib/api";
+import { friendlyError, friendlyJobError } from "@/lib/labels";
+
+export const CLAUDE_WAIT_FALLBACK =
+  "AI đang chờ tài khoản Claude. Hệ thống sẽ tự chạy lại; nếu đã đổi sang tài khoản khác, bấm Thử lại ngay.";
+
+export interface ClaudeWaitNoticeProps {
+  /** Queued jobs waiting for Claude (`isClaudeWaiting`); the first one's message is shown. */
+  jobs: JobOut[];
+  /** Called after the jobs were asked to run now (ask the server again). */
+  onRetried: () => void;
+}
+
+/**
+ * A job waiting for Claude is not an error: it runs again by itself. Shows the server's plain
+ * message and "Thử lại ngay" for staff who just switched to another Claude account.
+ */
+export default function ClaudeWaitNotice({ jobs, onRetried }: ClaudeWaitNoticeProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (jobs.length === 0) return null;
+
+  const retryNow = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const job of jobs) {
+        try {
+          await retryJob(job.id);
+        } catch (err) {
+          // The worker took this job between the page's last look and the click: it is
+          // already running, which is what the button asked for. Go on with the others.
+          if (!(err instanceof ApiError && err.status === 409 && err.code === "job_active")) throw err;
+        }
+      }
+      onRetried();
+    } catch (err) {
+      setError(friendlyError(err, "Chưa thử lại được. Thử lại sau ít phút.").text);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="claude-wait"
+      role="status"
+      className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2"
+    >
+      <p className="text-sm text-amber-100 flex items-start gap-2">
+        <Clock className="w-4 h-4 mt-0.5 shrink-0 text-amber-300" aria-hidden />
+        <span>{friendlyJobError(jobs[0], CLAUDE_WAIT_FALLBACK).text}</span>
+      </p>
+      <button
+        type="button"
+        onClick={retryNow}
+        disabled={busy}
+        className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold disabled:opacity-50"
+      >
+        {busy ? "Đang gửi…" : "Thử lại ngay"}
+      </button>
+      {error && <p className="text-xs text-red-300">{error}</p>}
+    </div>
+  );
+}

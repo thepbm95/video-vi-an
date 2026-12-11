@@ -1,0 +1,832 @@
+{
+  "restaurant": "Vị An",
+  "source": "Ảnh menu in 8 trang do chủ nhà hàng gửi (2026-10-29), chép tay lại từ ảnh",
+  "currency_unit": "nghìn đồng",
+  "vat_included": false,
+  "notes": [
+    "Giá chưa gồm VAT (theo chân trang menu).",
+    "signature=true là món có dấu sao (★) trên menu; chưa rõ ý nghĩa chính thức (đoán là món đặc trưng), chủ nhà hàng cần xác nhận.",
+    "price_vua/price_nho là hai cỡ Vừa/Nhỏ. price là món chỉ có một giá.",
+    "Tên giữ đúng như in trên menu; các cách viết khác (vùng miền/viết tắt) nằm trong aliases và đã được chủ nhà hàng xác nhận là cùng một món (2026-10-29).",
+    "Chủ nhà hàng đã duyệt nội dung menu này ngày 2026-10-29. Dấu ★ vẫn chỉ là cờ signature, chưa xác nhận ý nghĩa."
+  ],
+  "needs_owner_review": false,
+  "items": [
+    {
+      "category": "Khai vị",
+      "name": "Gỏi cuốn tôm thịt",
+      "price_vua": 170,
+      "price_nho": 119,
+      "signature": true,
+      "page": 1,
+      "aliases": [
+        "Gỏi cuốn tôm"
+      ]
+    },
+    {
+      "category": "Khai vị",
+      "name": "Nộm tai heo hoa chuối",
+      "price_vua": 145,
+      "price_nho": 115,
+      "page": 1
+    },
+    {
+      "category": "Khai vị",
+      "name": "Nộm rau má",
+      "price_vua": 105,
+      "price_nho": 75,
+      "page": 1
+    },
+    {
+      "category": "Khai vị",
+      "name": "Nộm tôm bưởi",
+      "price_vua": 160,
+      "price_nho": 115,
+      "page": 1
+    },
+    {
+      "category": "Khai vị",
+      "name": "Nộm rau muống thịt bò",
+      "price_vua": 160,
+      "price_nho": 115,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Rau củ luộc chấm kho quẹt",
+      "price": 110,
+      "signature": true,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Rau muống luộc",
+      "price": 60,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Rau muống xào tóp mỡ",
+      "price": 89,
+      "signature": true,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Dưa chua xào tóp mỡ",
+      "price": 89,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Mướp đắng xào trứng",
+      "price": 80,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Bắp cải luộc (chấm trứng)",
+      "price": 69,
+      "page": 1,
+      "aliases": [
+        "Bắp cải luộc chấm trứng"
+      ]
+    },
+    {
+      "category": "Rau",
+      "name": "Bầu luộc",
+      "price": 69,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Mướp luộc",
+      "price": 69,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Súp lơ xào tỏi",
+      "price": 80,
+      "signature": true,
+      "page": 1
+    },
+    {
+      "category": "Rau",
+      "name": "Ngọn su xào tỏi",
+      "price": 80,
+      "page": 1
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Đậu rán",
+      "price_vua": 65,
+      "price_nho": 45,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Đậu tẩm hành",
+      "price_vua": 65,
+      "price_nho": 45,
+      "signature": true,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Đậu sốt cà chua",
+      "price_vua": 65,
+      "price_nho": 45,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Đậu nhồi thịt sốt cà chua",
+      "price_vua": 145,
+      "price_nho": 95,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Trứng rán",
+      "price_vua": 75,
+      "price_nho": 55,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Trứng đúc thịt",
+      "price_vua": 110,
+      "price_nho": 85,
+      "signature": true,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Trứng sốt cà chua",
+      "price_vua": 75,
+      "price_nho": 55,
+      "page": 2
+    },
+    {
+      "category": "Trứng/Đậu",
+      "name": "Đậu phụ xào nấm",
+      "price": 95,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Chả lá lốt",
+      "price_vua": 150,
+      "price_nho": 105,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt rang cháy cạnh",
+      "price_vua": 150,
+      "price_nho": 105,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt kho trứng cút",
+      "price_vua": 170,
+      "price_nho": 125,
+      "signature": true,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Dạ dày, lưỡi, má đào luộc",
+      "price_vua": 210,
+      "price_nho": 165,
+      "signature": true,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt quay",
+      "price_vua": 190,
+      "price_nho": 155,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Sườn xào chua ngọt",
+      "price_vua": 170,
+      "price_nho": 125,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt chân giò luộc",
+      "price_vua": 155,
+      "price_nho": 115,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt băm rang",
+      "price_vua": 135,
+      "price_nho": 98,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt chưng mắm tép",
+      "price_vua": 135,
+      "price_nho": 98,
+      "page": 2
+    },
+    {
+      "category": "Thịt heo",
+      "name": "Thịt dải nướng mắc mật",
+      "price_vua": 210,
+      "price_nho": 165,
+      "signature": true,
+      "page": 2
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào măng",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào lá lốt",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào súp lơ",
+      "price": 165,
+      "signature": true,
+      "page": 3,
+      "aliases": [
+        "Súp lơ xào bò"
+      ]
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào cần tỏi",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào dưa chua",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào rau muống",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào hoa lý",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt bò",
+      "name": "Bò xào đỗ cove",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Gà hấp lá chanh",
+      "price": 298,
+      "note": "đợi 30-35 phút",
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Gà xáo gừng",
+      "price": 245,
+      "signature": true,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Cánh gà chiên mắm",
+      "price": 150,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Chân gà chiên mắm",
+      "price": 150,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Lòng mề xào dứa",
+      "price": 120,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Lòng mề xào mướp giá",
+      "price": 120,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Sụn gà rang muối",
+      "price": 150,
+      "page": 3
+    },
+    {
+      "category": "Thịt gà",
+      "name": "Gà xào nấm",
+      "price": 150,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Cá trắm kho riềng",
+      "price": 210,
+      "signature": true,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Cá bống chiên giòn",
+      "price": 150,
+      "signature": true,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Cá diêu hồng rán giòn",
+      "price": 155,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Cá diêu hồng sốt cà chua",
+      "price": 165,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Tôm rang thịt",
+      "price": 160,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Tôm rim mặn",
+      "price": 195,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Mực chiên mắm",
+      "price": 250,
+      "page": 3
+    },
+    {
+      "category": "Tôm-Cá",
+      "name": "Mực xào cần tỏi",
+      "price": 195,
+      "page": 3
+    },
+    {
+      "category": "Vị An - Món đãi khách",
+      "name": "Cuốn Vị An",
+      "price": 195,
+      "page": 4
+    },
+    {
+      "category": "Vị An - Món đãi khách",
+      "name": "Nem rán",
+      "price": 160,
+      "page": 4
+    },
+    {
+      "category": "Vị An - Món đãi khách",
+      "name": "Chả ốc",
+      "price": 210,
+      "signature": true,
+      "page": 4
+    },
+    {
+      "category": "Vị An - Món đãi khách",
+      "name": "Sườn nướng mắc mật",
+      "price": 170,
+      "page": 4
+    },
+    {
+      "category": "Vị An - Món đãi khách",
+      "name": "Ốc chuối đậu",
+      "price": 275,
+      "signature": true,
+      "page": 4
+    },
+    {
+      "category": "Vị An - Món đãi khách",
+      "name": "Chả cá lăng",
+      "price": 285,
+      "page": 4
+    },
+    {
+      "category": "Món đặt trước",
+      "name": "Tôm hấp nước dừa",
+      "price": 355,
+      "page": 4
+    },
+    {
+      "category": "Món đặt trước",
+      "name": "Cá quả nướng giềng mẻ",
+      "price": 375,
+      "page": 4
+    },
+    {
+      "category": "Món đặt trước",
+      "name": "Chim quay",
+      "price": 395,
+      "page": 4
+    },
+    {
+      "category": "Món đặt trước",
+      "name": "Gà quay thảo mộc",
+      "price": 415,
+      "page": 4
+    },
+    {
+      "category": "Món đặt trước",
+      "name": "Cá song hấp xì dầu",
+      "price": 1090,
+      "page": 4
+    },
+    {
+      "category": "Canh",
+      "name": "Canh cua mồng tơi",
+      "aliases": [
+        "Canh cua mùng tơi"
+      ],
+      "price_vua": 135,
+      "price_nho": 105,
+      "signature": true,
+      "page": 4
+    },
+    {
+      "category": "Canh",
+      "name": "Canh sườn rau củ",
+      "price_vua": 135,
+      "price_nho": 105,
+      "page": 4
+    },
+    {
+      "category": "Canh",
+      "name": "Canh ngao hến nấu chua",
+      "price_vua": 135,
+      "price_nho": 105,
+      "signature": true,
+      "page": 4
+    },
+    {
+      "category": "Canh",
+      "name": "Canh rau ngót thịt băm",
+      "price_vua": 125,
+      "price_nho": 95,
+      "page": 4
+    },
+    {
+      "category": "Canh",
+      "name": "Canh tôm bầu",
+      "price_vua": 145,
+      "price_nho": 115,
+      "page": 4
+    },
+    {
+      "category": "Canh",
+      "name": "Canh thịt băm nấu chua",
+      "price_vua": 125,
+      "price_nho": 95,
+      "page": 4
+    },
+    {
+      "category": "Cơm",
+      "name": "Cơm trắng",
+      "price_vua": 30,
+      "price_nho": 20,
+      "note": "cơm cháy tặng kèm theo yêu cầu",
+      "page": 4
+    },
+    {
+      "category": "Cơm",
+      "name": "Cơm gạo lứt đỗ đen",
+      "price_vua": 40,
+      "price_nho": 30,
+      "page": 4
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Dưa chuột chẻ",
+      "price": 25,
+      "page": 5
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Dưa chua",
+      "price": 20,
+      "signature": true,
+      "page": 5
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Cà muối",
+      "price": 20,
+      "page": 5
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Lạc rang muối",
+      "price": 25,
+      "page": 5
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Kho quẹt",
+      "price": 55,
+      "page": 5
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Khoai tây chiên",
+      "price": 55,
+      "page": 5
+    },
+    {
+      "category": "Món ăn kèm",
+      "name": "Tóp mỡ sốt cà chua",
+      "price": 95,
+      "page": 5
+    },
+    {
+      "category": "Lẩu",
+      "name": "Lẩu riêu cua bắp bò",
+      "price": 525,
+      "signature": true,
+      "page": 5
+    },
+    {
+      "category": "Lẩu",
+      "name": "Lẩu gà nấm",
+      "price": 525,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Rau lẩu riêu",
+      "price": 55,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Rau lẩu gà",
+      "price": 55,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Bắp bò",
+      "price": 185,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Gà (1/2 con)",
+      "price": 235,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Sườn sụn",
+      "price": 130,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Tràng trứng non",
+      "price": 135,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Đậu lẩu",
+      "price": 35,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Nấm kim",
+      "price": 35,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Bún",
+      "price": 10,
+      "page": 5
+    },
+    {
+      "category": "Lẩu - đồ gọi thêm",
+      "name": "Mỳ tôm",
+      "price": 10,
+      "page": 5
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Nước chanh tươi",
+      "price": 35,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Nước cam ép",
+      "price": 45,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Nước ép dưa hấu",
+      "price": 45,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Nước sấu",
+      "price": 40,
+      "signature": true,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Nước sen nhài",
+      "price": 40,
+      "signature": true,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Nước khoáng Lavie",
+      "price": 15,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Trà đá",
+      "price": 10,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Trà sâm dứa",
+      "price": 25,
+      "signature": true,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Trà hoa cúc táo đỏ",
+      "price": 85,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Trà cam quế chi",
+      "price": 85,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Coca - Cola",
+      "price": 25,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Bia Sài Gòn",
+      "price": 35,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Bia Trúc Bạch",
+      "price": 40,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Bia Heniken",
+      "price": 40,
+      "note": "in trên menu là 'Heniken'",
+      "page": 8,
+      "aliases": [
+        "Bia Heineken"
+      ]
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Rượu mơ",
+      "price": 195,
+      "page": 8
+    },
+    {
+      "category": "Đồ uống",
+      "name": "Rượu táo mèo",
+      "price": 195,
+      "page": 8
+    }
+  ],
+  "sets": [
+    {
+      "name": "Set Hồ Gươm",
+      "price": 190,
+      "serves": 1,
+      "dishes": [
+        "Rau muống luộc (kèm canh)",
+        "Thịt rang cháy cạnh",
+        "Đậu tẩm hành",
+        "Cơm trắng"
+      ],
+      "page": 6
+    },
+    {
+      "name": "Set Hồ Tây",
+      "price": 195,
+      "serves": 1,
+      "dishes": [
+        "Bắp cải luộc chấm trứng (kèm canh)",
+        "Chả lá lốt",
+        "Trứng rán",
+        "Cơm trắng"
+      ],
+      "page": 6
+    },
+    {
+      "name": "Mâm cơm Tràng An",
+      "price": 470,
+      "serves": 2,
+      "dishes": [
+        "Bắp cải luộc (chấm trứng)",
+        "Thịt kho trứng cút",
+        "Đậu tẩm hành",
+        "Canh cua mùng tơi",
+        "Dưa/ cà",
+        "Cơm trắng"
+      ],
+      "page": 7
+    },
+    {
+      "name": "Mâm cơm Đông Đô",
+      "price": 865,
+      "serves": 4,
+      "dishes": [
+        "Nộm tai heo hoa chuối",
+        "Cá trắm kho riềng",
+        "Lòng mề xào mướp giá",
+        "Lạc rang muối",
+        "Chả lá lốt",
+        "Canh ngao hến nấu chua",
+        "Dưa/cà",
+        "Cơm trắng (2 tô)"
+      ],
+      "page": 7
+    },
+    {
+      "name": "Mâm cơm Kinh Kỳ",
+      "price": 1185,
+      "serves": 6,
+      "dishes": [
+        "Gỏi cuốn tôm",
+        "Đậu tẩm hành",
+        "Rau muống luộc",
+        "Thịt kho trứng cút",
+        "Cá bống chiên giòn",
+        "Súp lơ xào bò",
+        "Nem rán",
+        "Canh cua mồng tơi",
+        "Dưa/cà",
+        "Cơm trắng (3 tô)"
+      ],
+      "page": 7
+    }
+  ],
+  "aliases_to_confirm": [],
+  "extras": [
+    "Trái cây tặng kèm (trang đồ uống)",
+    "Cơm cháy tặng kèm theo yêu cầu"
+  ],
+  "owner_approved_on": "2026-10-29"
+}
