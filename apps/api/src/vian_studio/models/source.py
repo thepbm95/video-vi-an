@@ -149,6 +149,9 @@ class Scene(UuidPkMixin, TimestampMixin, Base):
     # Detector output on the middle keyframe (intelligence/regions.py `SceneRegions.to_json`):
     # labelled boxes + dish_center / fire_center / lid_open_ms. SQL NULL until a detector runs.
     regions: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    # Rhythm of the scene (intelligence/cut_profile.py `compute_cut_profile`): motion, still /
+    # action / camera segments, good cut points. SQL NULL until the profile is measured.
+    cut_profile: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     analysis_version: Mapped[str | None] = mapped_column(String(64))
 
     source_video: Mapped[SourceVideo] = relationship(back_populates="scenes")

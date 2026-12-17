@@ -988,6 +988,67 @@ def fix_message(code: str, kept_transitions: Sequence[int] = ()) -> str:
         )
     if name == "last_cut":
         return f"Chuyển cảnh sau {scene} đã đổi thành cắt thẳng vì đó là cảnh cuối."
+    if name == "cut_snapped":
+        return f"Điểm cắt của {scene} được chỉnh cho rơi đúng chỗ xong động tác."
+    if name == "cut_mid_action":
+        return (
+            f"{scene.capitalize()} bị cắt ngang lúc động tác chưa xong và chưa dời được: "
+            "hãy chọn đoạn khác của cảnh hoặc cắt sớm/muộn hơn."
+        )
+    if name == "cut_end_guarded":
+        return (
+            f"Điểm kết thúc của {scene} được lùi khỏi sát biên cảnh gốc để khỏi lẹm sang cảnh sau."
+        )
+    if name == "cut_start_guarded":
+        return f"Điểm bắt đầu của {scene} được dời khỏi sát biên cảnh gốc để khỏi lẹm cảnh trước."
+    if name == "cut_guard_trimmed":
+        return (
+            f"{scene.capitalize()} được cắt ngắn một chút ở sát biên cảnh gốc; "
+            "các cảnh sau dời lên theo."
+        )
+    if name == "edge_dark_trimmed":
+        return (
+            f"{scene.capitalize()} được cắt ngắn bớt phần tối ở đầu hoặc cuối file gốc "
+            "(không dời được mà không lẹm sang hình khác); các cảnh sau dời lên theo."
+        )
+    if name == "edge_dark_slid":
+        return f"Đoạn lấy của {scene} được dời ra khỏi phần tối ở đầu hoặc cuối file gốc."
+    if name == "edge_dark_kept":
+        return (
+            f"{scene.capitalize()} vẫn còn lấy vào phần tối ở đầu hoặc cuối file gốc "
+            "vì cảnh quá ngắn để dời: hãy chọn cảnh khác hoặc đoạn khác."
+        )
+    if name == "continuous_cut":
+        return f"Chuyển cảnh sau {scene} đổi thành cắt thẳng vì hai cảnh liền nhau là một cú máy."
+    if name == "continuous_cut_kept":
+        return (
+            f"Hai cảnh quanh chỗ chuyển sau {scene} là một cú máy liền nhau: chuyển cảnh bạn chọn "
+            "được giữ, nhưng cắt thẳng sẽ mượt hơn."
+        )
+    if name == "transition_no_footage_kept":
+        return (
+            f"Chuyển cảnh sau {scene} được giữ theo ý bạn, nhưng cảnh gốc không còn đủ hình để "
+            "chồng sang cảnh kế nên khi dựng sẽ thành cắt thẳng."
+        )
+    if name == "luma_jump_dissolve":
+        return f"Chuyển cảnh sau {scene} đổi thành mờ chồng vì hai cảnh sáng tối chênh nhau nhiều."
+    if name == "luma_jump":
+        return (
+            f"Hai cảnh quanh chỗ cắt sau {scene} sáng tối chênh nhau nhiều, dễ giật: "
+            "hãy đổi chuyển cảnh hoặc cảnh liền kề."
+        )
+    if name == "transition_footage_slid":
+        return f"Đoạn lấy của {scene} được dời sớm hơn để đủ hình cho chuyển cảnh."
+    if name == "transition_no_footage":
+        return (
+            f"Chuyển cảnh sau {scene} đổi thành cắt thẳng vì cảnh gốc không còn đủ hình "
+            "để chồng sang cảnh kế."
+        )
+    if name == "jump_cut":
+        return (
+            f"{scene.capitalize()} và cảnh kế lấy từ cùng một file, gần nhau trong thời gian: "
+            "dễ thành nhảy cảnh, hãy đổi một trong hai."
+        )
     if name == "first_clip_motion":
         return "Cảnh đầu được thêm chuyển động nhẹ cho đỡ tĩnh."
     if name == "big_effect_too_close":

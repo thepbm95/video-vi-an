@@ -87,7 +87,7 @@ def _nothing(env: ApiEnv, known: set[uuid.UUID]) -> None:
 
 def _draft(env: ApiEnv, **kwargs: Any) -> Draft:
     # A short hook: its 2 s are enough to read it, so the house rules have nothing to lengthen.
-    return seed_draft(env, hook="Mâm cơm đầy ắp", **kwargs)
+    return seed_draft(env, hook="Mâm cơm đầy ắp", inside_guard=True, **kwargs)
 
 
 def _edit(env: ApiEnv, draft: Draft, *ops: dict[str, Any], **extra: Any) -> Any:

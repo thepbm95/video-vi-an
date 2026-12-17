@@ -243,6 +243,9 @@ class Settings(BaseSettings):
     # Keyframes are resized (longest side) before Claude may read them; at most this many.
     claude_image_max_px: int = 768
     claude_max_images: int = 24
+    # The picture of a scene the planner shows the AI is a 2x2 strip of 4 moments of the scene
+    # (planning/scene_strip.py), the size of one keyframe; off: the middle keyframe, as before.
+    planning_scene_strip: bool = True
     # Codex (vian_studio.ai.codex_cli): `codex exec` on the owner's ChatGPT login. None -> the
     # codex.exe of the ChatGPT VS Code extension, else `codex` on PATH (a .cmd shim is resolved).
     codex_cli_path: Path | None = None

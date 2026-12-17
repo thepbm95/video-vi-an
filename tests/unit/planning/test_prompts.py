@@ -102,7 +102,7 @@ def test_muted_policy_without_music_bed_says_so() -> None:
 def test_prompt_versions_were_bumped_for_video_formats() -> None:
     # Bumped again for video effects (2026-11-07); the concept prompt once more for the reason.
     assert CONCEPT_PROMPT_VERSION == "concept-v8"
-    assert TIMELINE_PROMPT_VERSION == "timeline-v18"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v19"
     assert QC_PROMPT_VERSION == "editorial-qc-v2"
 
 

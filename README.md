@@ -166,6 +166,15 @@ Các màn giao diện mới của giai đoạn B bật sẵn. Riêng các bướ
    - Có thể chạy từng phần hoặc thử ít trước: `--only ocr`, `--only regions`, `--limit 20`, `--source <id>`.
    - Nếu ngắt giữa chừng (`Ctrl+C`), chạy lại đúng lệnh trên sẽ làm tiếp từ chỗ dừng; tiến độ lưu ở `<data_root>\logs\`.
 
+4. **Bản cắt ghép mới (tháng 12/2026): cập nhật từ bản cũ**:
+   Bản này giúp AI và máy chọn điểm cắt hợp hơn. AI xem dải 4 khung của mỗi cảnh và đoạn "đang có động tác". Máy không kết thúc cảnh giữa động tác, dời cảnh ra khỏi đoạn tối ở đầu và cuối file, và không để chuyển cảnh âm thầm biến thành cắt thẳng. Các tính năng này bật sẵn, không cần cờ mới.
+   Khi cập nhật từ bản cũ: tắt studio, chạy `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` (có `alembic upgrade head` tới `0011`), rồi đo lại kho cũ theo đúng thứ tự:
+   ```powershell
+   uv run python -m vian_studio.intelligence.rescan_library --only edge-dark
+   uv run python -m vian_studio.intelligence.rescan_library --only cut-profile
+   ```
+   Clip nhập mới sau khi cập nhật được đo tự động, không cần chạy lại hai lệnh trên.
+
 ---
 
 ## 8. Sao lưu dữ liệu

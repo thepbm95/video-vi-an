@@ -2,6 +2,7 @@
 library, removal, reordering, text overlays; the server normalises (house rules) and records one
 feedback event per operation in the same transaction."""
 
+import copy
 import re
 import uuid
 from typing import Any
@@ -36,7 +37,8 @@ def clean(text: str) -> None:
 
 def _seed(env: ApiEnv, **kwargs: Any) -> Draft:
     # A short hook: its 2 s are enough to read it, so the house rules have nothing to lengthen.
-    return seed_draft(env, hook="Mâm cơm đầy ắp", **kwargs)
+    # The clips start 100 ms inside their scenes, as a draft planned by the cut fixes does.
+    return seed_draft(env, hook="Mâm cơm đầy ắp", inside_guard=True, **kwargs)
 
 
 def _edit(env: ApiEnv, draft: Draft, ops: list[dict[str, Any]], **extra: Any) -> Any:
@@ -670,7 +672,11 @@ def test_move_scene_reorders_and_recomputes_times(env: ApiEnv) -> None:
     assert data["target_duration_ms"] == 28000
     [event] = _events(env, draft)
     assert event.kind == "scene_reorder"
-    assert (event.before, event.after) == ({"index": 4}, {"index": 2})
+    # the move puts two clips of one file next to each other: the cut fixes warn about it
+    assert (event.before, event.after) == (
+        {"index": 4},
+        {"index": 2, "server_fixes": ["jump_cut:clip_1"]},
+    )
     assert event.scene_ref == ids[4]
 
 
@@ -1287,3 +1293,182 @@ def test_end_card_toggle_overrides_slow_closeup_and_fast_montage_defaults(env: A
     m_off = _edit(env, montage, _card(False))
     assert m_off.status_code == 200, m_off.text
     assert _stored(env, montage)["end_card"] is False
+
+
+# ------------------------------------------------------------------ cut fixes in the editor
+def _clip_window(env: ApiEnv, draft: Draft, index: int) -> tuple[int, int]:
+    clip = _stored(env, draft)["tracks"]["video"][index]
+    return clip["source_in_ms"], clip["source_out_ms"]
+
+
+def _scene_bounds(env: ApiEnv, draft: Draft, index: int, start: int, end: int) -> None:
+    """Scene `index` of the library really runs `start`-`end` of its file (its clip is kept)."""
+    with env.factory() as session:
+        scene = session.get(Scene, uuid.UUID(draft.library.scene_ids[index]))
+        assert scene is not None
+        scene.start_ms, scene.end_ms = start, end
+        session.commit()
+
+
+def _fix_codes(body: dict[str, Any]) -> list[str]:
+    return [f"{f['code']}:clip_{f['clip_index']}" for f in body["fixes"]]
+
+
+def test_a_transition_the_person_sets_gets_the_footage_it_overlaps_by_sliding_the_window(
+    env: ApiEnv,
+) -> None:
+    draft = _seed(env)
+    start, end = _clip_window(env, draft, 2)
+    # the scene has only 17 ms after the clip (less its 100 ms guard) but room before it
+    _scene_bounds(env, draft, 2, start - 1_000, end + 117)
+    res = _edit(env, draft, [{"op": "set_transition", "clip_index": 2, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    clips = _stored(env, draft)["tracks"]["video"]
+    overlap = min(
+        env.settings.render_dissolve_ms,
+        (end - start) // 2,
+        (clips[3]["source_out_ms"] - clips[3]["source_in_ms"]) // 2,
+    )
+    assert _fix_codes(res.json()) == ["transition_footage_slid:clip_2"]
+    assert clips[2]["transition_out"] == "dissolve"  # the person's choice, untouched
+    # the transition reads up to the guard (100 ms) before the scene's end: end + 117 - 100
+    assert clips[2]["source_out_ms"] == end + 17 - overlap  # the same length, earlier
+    assert clips[2]["source_out_ms"] - clips[2]["source_in_ms"] == end - start
+
+
+def test_a_transition_the_person_sets_with_no_footage_is_kept_and_warned_about(env: ApiEnv) -> None:
+    draft = _seed(env)
+    start, end = _clip_window(env, draft, 1)
+    _scene_bounds(env, draft, 1, start, end)  # used from its first to its last frame
+    res = _edit(env, draft, [{"op": "set_transition", "clip_index": 1, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    assert _fix_codes(res.json()) == ["transition_no_footage_kept:clip_1"]
+    assert _transitions(env, draft)[1] == "dissolve"
+    assert _clip_window(env, draft, 1) == (start, end)
+    assert fix_message("transition_no_footage_kept:clip_1") in _report(env, draft)["warnings"]
+    # the same dissolve in a LATER request, where the person chose another transition: the AI's
+    # transition is the one made a cut, and says so
+    res = _edit(env, draft, [{"op": "set_transition", "clip_index": 3, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    assert _fix_codes(res.json()) == ["transition_no_footage:clip_1"]
+    assert _transitions(env, draft)[1] == "cut"
+    assert _transitions(env, draft)[3] == "dissolve"
+
+
+def _continue_after(env: ApiEnv, draft: Draft, first: int, transition: str) -> None:
+    """Clip `first + 1` is cut from the same file as clip `first`, 300 ms after it ends; clip
+    `first` has `transition` into it."""
+    with env.factory() as session:
+        row = session.get(Timeline, draft.timeline_id)
+        assert row is not None
+        data = copy.deepcopy(row.data)
+        clips = data["tracks"]["video"]
+        end = clips[first]["source_out_ms"]
+        length = clips[first + 1]["source_out_ms"] - clips[first + 1]["source_in_ms"]
+        scene = session.get(Scene, uuid.UUID(clips[first + 1]["scene_id"]))
+        owner = session.get(Scene, uuid.UUID(clips[first]["scene_id"]))
+        assert scene is not None and owner is not None
+        scene.source_video_id = owner.source_video_id
+        scene.start_ms, scene.end_ms = end + 200, end + 300 + length + 3_000  # 100 ms in
+        clips[first + 1]["source_in_ms"] = end + 300
+        clips[first + 1]["source_out_ms"] = end + 300 + length
+        clips[first]["transition_out"] = transition
+        row.data = data
+        session.commit()
+
+
+def test_a_continuing_shot_is_cut_but_not_where_the_person_just_chose_a_transition(
+    env: ApiEnv,
+) -> None:
+    draft = _seed(env)
+    _continue_after(env, draft, 0, "dissolve")  # the AI's dissolve inside one shot
+    res = _edit(env, draft, [{"op": "set_transition", "clip_index": 4, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    assert "continuous_cut:clip_0" in _fix_codes(res.json())
+    assert _transitions(env, draft)[0] == "cut"
+
+    other = _seed(env)
+    _continue_after(env, other, 0, "cut")
+    res = _edit(env, other, [{"op": "set_transition", "clip_index": 0, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    assert _fix_codes(res.json()) == ["continuous_cut_kept:clip_0"]
+    assert _transitions(env, other)[0] == "dissolve"  # what the person chose stays
+    assert fix_message("continuous_cut_kept:clip_0") in _report(env, other)["warnings"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "continuous_cut:clip_1",
+        "continuous_cut_kept:clip_1",
+        "transition_footage_slid:clip_1",
+        "transition_no_footage:clip_1",
+        "transition_no_footage_kept:clip_1",
+        "edge_dark_slid:clip_1",
+        "edge_dark_kept:clip_1",
+        "luma_jump:clip_1",
+        "jump_cut:clip_1",
+    ],
+)
+def test_every_cut_fix_has_a_plain_vietnamese_message(code: str) -> None:
+    check_fix_message(code)
+
+
+def _opening_fade_and_action(env: ApiEnv, draft: Draft) -> None:
+    """Clip 0 (2 000 ms) is the first 2 s of its scene at the start of its file, which opens on a
+    366 ms fade and has the action of 5e92708f #10 (2 300-3 100 ms) right after the clip."""
+    from vian_studio.intelligence.cut_profile import CUT_PROFILE_VERSION
+
+    profile = {
+        "version": CUT_PROFILE_VERSION,
+        "segments": [[0, 900, "still"], [900, 1900, "action"], [1900, 2300, "camera"]]
+        + [[2300, 3100, "action"], [3100, 4300, "still"]],
+        "peaks_ms": [1300, 1800, 2300, 3000],
+        "analysed_ms": 4300,
+    }
+    with env.factory() as session:
+        row = session.get(Timeline, draft.timeline_id)
+        assert row is not None
+        data = copy.deepcopy(row.data)
+        data["tracks"]["video"][0].update(source_in_ms=0, source_out_ms=2_000)
+        row.data = data
+        scene = session.get(Scene, uuid.UUID(draft.library.scene_ids[0]))
+        assert scene is not None
+        scene.start_ms, scene.end_ms, scene.cut_profile = 0, 6_000, profile
+        source = session.get(SourceVideo, scene.source_video_id)
+        assert source is not None
+        source.duration_ms = 40_000
+        fade = {"version": 1, "head_hard_ms": 0, "tail_hard_ms": 0}
+        source.extracted_meta = {"edge_dark": {**fade, "head_soft_ms": 366, "tail_soft_ms": 0}}
+        session.commit()
+
+
+def test_an_edit_trims_a_clip_the_dark_slide_cannot_move_and_everything_after_moves_up(
+    env: ApiEnv,
+) -> None:
+    draft = _seed(env)
+    _opening_fade_and_action(env, draft)
+    before = _stored(env, draft)
+    res = _edit(env, draft, [{"op": "set_transition", "clip_index": 4, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    assert "edge_dark_trimmed:clip_0" in _fix_codes(res.json())
+    data = _stored(env, draft)
+    clips = data["tracks"]["video"]
+    assert (clips[0]["source_in_ms"], clips[0]["source_out_ms"]) == (366, 2_000)
+    old_total = sum(c["source_out_ms"] - c["source_in_ms"] for c in before["tracks"]["video"])
+    assert data["target_duration_ms"] == old_total - 366
+    assert [c["timeline_in_ms"] for c in clips[:3]] == [0, 1_634, 1_634 + 4_000]
+    assert all(t["end_ms"] <= data["target_duration_ms"] for t in data["tracks"]["text"])
+    beats = _report(env, draft)["beats"]
+    assert (beats[0]["start_ms"], beats[-1]["end_ms"]) == (0, data["target_duration_ms"])
+    assert fix_message("edge_dark_trimmed:clip_0") in _report(env, draft)["warnings"]
+
+
+def test_the_clip_a_person_just_chose_a_transition_for_is_slid_not_trimmed(env: ApiEnv) -> None:
+    draft = _seed(env)
+    _opening_fade_and_action(env, draft)
+    res = _edit(env, draft, [{"op": "set_transition", "clip_index": 0, "transition": "dissolve"}])
+    assert res.status_code == 200, res.text
+    assert "edge_dark_trimmed:clip_0" not in _fix_codes(res.json())
+    clips = _stored(env, draft)["tracks"]["video"]
+    assert clips[0]["source_out_ms"] - clips[0]["source_in_ms"] == 2_000  # the length is kept

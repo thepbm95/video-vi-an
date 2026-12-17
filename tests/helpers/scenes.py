@@ -27,6 +27,8 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
     # No web UI by default: a local `pnpm build` (git-ignored apps/web/out) must never change
     # what unrelated API tests see. Tests of the static UI pass `web_root` explicitly.
     overrides.setdefault("web_root", tmp_path / "no-web-build")
+    # The planner's 4-frame scene strip needs a real proxy video and ffmpeg: tests of it say so.
+    overrides.setdefault("planning_scene_strip", False)
     return Settings(
         _env_file=None,
         data_root=tmp_path / "data",

@@ -250,7 +250,7 @@ def test_prompts_stay_byte_identical_without_animated_and_add_rule_with_animated
     plain_req = fixed_request()
     before_sha = _sha(render_timeline_prompt(plain_req))
     # fixed_request() has no animated scenes, so SHA matches DEFAULT_PROMPT_SHA.
-    assert before_sha == "540668bbfd363907adb6295d314e39da9d21eb5b396fa4d1c0ff05e90a2e29af"
+    assert before_sha == "c7c4ab68d84f19390bbdacddfdfa0c5e10264368ef30cfdb84c38a67e8e1b6fc"
 
     anim_scene = ShortlistScene("anim-1", "v-anim", 0, 3000, 0.9, animated_min_ms=2400)
     anim_req = ShortlistScene

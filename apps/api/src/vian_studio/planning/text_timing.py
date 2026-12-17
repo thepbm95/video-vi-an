@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from vian_studio.config import Settings
 from vian_studio.domain.enums import SourceOrigin
 from vian_studio.models import Scene, SourceVideo
+from vian_studio.planning.cut_fix import WARNING_CODES as CUT_WARNING_CODES
 from vian_studio.planning.effects import reading_ms
 from vian_studio.rendering.filtergraph import THREEJS_TRANSITIONS, ReadAsset, transition_joins
 from vian_studio.rendering.threejs.graph import Site, frames_at, swap_frame
@@ -147,9 +148,10 @@ def scene_joins(
 
 def is_warning(code: str) -> bool:
     """A timing code that tells staff something to look at, not only what the rule did: a rule that
-    wanted to act and could not (`_kept`), or a text cut shorter than its reading time."""
+    wanted to act and could not (`_kept`), a text cut shorter than its reading time, or a cut
+    that needs a look (planning/cut_fix.py)."""
     name = code.partition(":")[0]
-    return name.endswith(KEPT) or name == CUT_SHORT
+    return name.endswith(KEPT) or name == CUT_SHORT or name in CUT_WARNING_CODES
 
 
 def _latest_end(

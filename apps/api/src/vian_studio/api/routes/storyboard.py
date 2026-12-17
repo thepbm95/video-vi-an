@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import literal_column, select, update
 from sqlalchemy.orm import Session
 
 from vian_studio.api.dependencies import AuditDep, FactoryDep, PrincipalDep
@@ -696,7 +696,11 @@ def put_suggestion_use(
                 FeedbackEvent.kind == "ai_suggestion",
                 FeedbackEvent.target_ref == target,
             )
-            .order_by(FeedbackEvent.created_at.desc(), FeedbackEvent.id)
+            .order_by(
+                FeedbackEvent.created_at.desc(),
+                literal_column("feedback_events.rowid").desc(),
+                FeedbackEvent.id.desc(),
+            )
             .limit(1)
         ).first()
         if last != verdict:

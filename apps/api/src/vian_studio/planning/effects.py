@@ -15,6 +15,7 @@ from vian_studio.planning.formats import effective_position
 from vian_studio.rendering.overlays import GLASS_MIN_CLIP_MS, GLASS_MIN_CLIP_WITH_NUMERAL_MS
 
 if TYPE_CHECKING:
+    from vian_studio.planning.cut_fix import SceneCutFacts
     from vian_studio.planning.formats import VideoFormat
     from vian_studio.planning.schemas import Beat, TextOverlay, Timeline, VideoClip
 
@@ -519,6 +520,8 @@ def apply_house_rules(
     animated_scenes: frozenset[str] = frozenset(),
     dissolve_ms: int | None = None,
     fps: int | None = None,
+    scene_facts: "Mapping[str, SceneCutFacts] | None" = None,
+    keep_transitions: frozenset[int] = frozenset(),
 ) -> tuple["Timeline", list[str]]:
     """`timeline` with the house rules applied, and the list of what changed (`code:clip_<i>`,
     clips by their index in the video track). Nothing to change: the same timeline and [].
@@ -545,6 +548,13 @@ def apply_house_rules(
     (`planning/text_timing.py`: a text does not come up inside a change, nor run over the cut into
     one of `animated_scenes`, the scenes cut from an animated clip; `dissolve_ms` / `fps` are the
     renderer's settings, the studio's defaults when not given).
+    `scene_facts` (planning/cut_fix.py: what the library knows of each scene's edges, source and
+    brightness): the cut fixes run before the text rules, as the clips stand: windows slid out of
+    the dark a source opens or ends on, transitions that have the footage they overlap (else a cut,
+    said so), a cut where two clips go on in one source shot, a warning for a flash between very
+    different scenes. Without them none run. `keep_transitions` (clip indexes; the editor passes the
+    clips whose transition the person just chose): their windows are still slid (nothing the person
+    chose changes) but their transition is never changed, the rules only warn (`..._kept`).
 
     `opening_motion=False` skips the gentle motion given to a plain opening clip: the editor
     (planning/timeline_edit.py) passes it so a person who set the first clip still is not
@@ -554,6 +564,7 @@ def apply_house_rules(
     than MAX_STRONG_TRANSITIONS strong transitions are left, these stay and the other strong ones
     (the farthest from them first) are the ones softened, instead of the later ones in time."""
     fixes: list[str] = []
+    total = timeline.duration_ms  # the length of the clips; a trim of the cut fixes shortens it
     texts, animation_fixes = _text_animation_rules(timeline.tracks.text, fmt)
     hook = _punch_hook_index(texts)
     punch_opens = hook is not None and texts[hook].animation == "punch"
@@ -656,9 +667,40 @@ def apply_house_rules(
         ):
             clips[0] = first.model_copy(update={"motion": motion})
             fixes.append("first_clip_motion:clip_0")
+    if scene_facts is not None and clips:
+        # imported here: cut_fix needs the renderer, which imports this module
+        from vian_studio.planning.cut_fix import (
+            fix_cuts,
+            profile_snapper,
+            shortened_timeline,
+            trim_rules,
+        )
+        from vian_studio.planning.text_timing import DEFAULT_DISSOLVE_MS, DEFAULT_FPS
+
+        before_cuts = list(clips)
+        clips, cut_fixes = fix_cuts(
+            clips,
+            scene_facts,
+            transitions=fmt.transitions,
+            dissolve_ms=DEFAULT_DISSOLVE_MS if dissolve_ms is None else dissolve_ms,
+            fps=DEFAULT_FPS if fps is None else fps,
+            keep_transitions=keep_transitions,
+            snapper=profile_snapper,  # T4-safe: segments + peaks of the cut profile, not good_out
+            trim=trim_rules(before_cuts, texts, timeline, fmt),
+        )
+        fixes += cut_fixes
+        shorter = shortened_timeline(before_cuts, clips, texts, timeline)
+        if shorter is not None:  # a clip was trimmed: every track moves up with it
+            clips, texts, total = shorter.clips, shorter.texts, shorter.total_ms
+            timeline = timeline.model_copy(
+                update={
+                    "target_duration_ms": shorter.target_duration_ms,
+                    "tracks": timeline.tracks.model_copy(update={"audio": shorter.audio}),
+                }
+            )
     fixes += animation_fixes
     texts, overlap_fixes = _trim_overlapping_texts(texts, fmt)
-    texts, text_fixes = _lengthen_short_texts(texts, fmt, timeline.duration_ms)
+    texts, text_fixes = _lengthen_short_texts(texts, fmt, total)
     fixes += overlap_fixes + text_fixes
     # last: it reads the clips and the texts as the rules above leave them (imported here:
     # text_timing needs the renderer, which imports this module)

@@ -44,6 +44,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -73,7 +74,7 @@ from vian_studio.domain.enums import (
     ScriptStatus,
     TimelineValidationStatus,
 )
-from vian_studio.domain.errors import IntelligenceDependencyError, UnsafePathError
+from vian_studio.domain.errors import IntelligenceDependencyError, UnsafePathError, VianError
 from vian_studio.domain.fingerprint import timeline_fingerprint
 from vian_studio.domain.menu_messages import MENU_MISSING_MESSAGE
 from vian_studio.intelligence.corrections import (
@@ -81,6 +82,7 @@ from vian_studio.intelligence.corrections import (
     corrected_tags,
     load_corrections,
 )
+from vian_studio.intelligence.cut_profile import prompt_pace
 from vian_studio.intelligence.dish_labels import load_owner_labels
 from vian_studio.intelligence.eligibility import READY_SOURCE_STATUSES, eligible_scene_clause
 from vian_studio.intelligence.scene_search import SceneFilters, SceneHit, SceneSearchService
@@ -92,6 +94,7 @@ from vian_studio.jobs.schemas import (
     RetryableJobError,
     WaitingJobError,
 )
+from vian_studio.media.ffmpeg import resolve_tools
 from vian_studio.models import (
     AiRun,
     Concept,
@@ -131,6 +134,7 @@ from vian_studio.planning.coverage_flow import (
     coverage_data,
     idea_needs,
 )
+from vian_studio.planning.cut_fix import is_cut_warning, load_scene_cut_facts, retimed_beats
 from vian_studio.planning.derive import fill_derived, timeline_answer_schema
 from vian_studio.planning.effects import (
     apply_checklist,
@@ -186,6 +190,7 @@ from vian_studio.planning.revise_batch import (
     scene_change_reasons,
     settle_batch,
 )
+from vian_studio.planning.scene_strip import MIN_STRIP_LONG_SIDE, ensure_strip
 from vian_studio.planning.schemas import (
     MAX_TARGET_DURATION_MS,
     MIN_TARGET_DURATION_MS,
@@ -228,6 +233,7 @@ from vian_studio.planning.shortlist import (
 from vian_studio.planning.steam_lid import lid_time_scenes
 from vian_studio.planning.storyboard_follow import board_scene_ids, follow_report
 from vian_studio.planning.text_timing import animated_scene_ids
+from vian_studio.planning.timeline_edit import fix_message
 from vian_studio.rendering.audio_policy import default_music_asset_id
 from vian_studio.repositories import (
     BrandSnapshotRepository,
@@ -247,6 +253,8 @@ PURPOSE_QC = "editorial_qc"
 PURPOSE_STORYBOARD = "storyboard"
 PURPOSE_IDEA_COMPLETE = "idea_complete"
 MAX_REPORTED_ERRORS = 30
+# Scene strips cut at once (4 short ffmpeg calls each; only the first ask of a scene is slow).
+STRIP_WORKERS = 4
 # Report/job-result key: ideas dropped from a concept batch, each {index, title, reasons}.
 DROPPED_CONCEPTS_KEY = "dropped_concepts"
 # What staff read when an answer still fails validation after the repair (the technical detail
@@ -2246,6 +2254,7 @@ class PlanningService:
             clip_scenes = [c.scene_id for c in floored.tracks.video]
             lid_scenes = lid_time_scenes(lid_session, clip_scenes)
             animated = animated_scene_ids(lid_session, clip_scenes)
+            cut_facts = load_scene_cut_facts(lid_session, clip_scenes)
         timeline, house_fixes = apply_house_rules(
             floored,
             fmt,
@@ -2254,7 +2263,10 @@ class PlanningService:
             animated_scenes=animated,
             dissolve_ms=self.settings.render_dissolve_ms,
             fps=self.settings.render_fps,
+            scene_facts=cut_facts,  # windows out of the dark, transitions with footage (T4/T5/T6)
         )
+        # a clip the cut fixes trimmed moved the clock: the beats follow it
+        result = result.model_copy(update={"beats": retimed_beats(result.beats, floored, timeline)})
         if keep is not None:  # a note whose text the rules changed back is not done
             keep_warnings += feedback_overridden(floored, timeline, house_fixes, keep, text_map)
         # Code-only numerals ("Số lớn", Top 3) come after the rules, so a collage they made single
@@ -2313,6 +2325,7 @@ class PlanningService:
             "repetition_warnings": leftover,
             "house_fixes": house_fixes,
             **plan_report,
+            **self._cut_warnings(plan_report, house_fixes),
             **({"derived": derived_notes} if derived_notes else {}),
             **({"heavy_text_warnings": [HEAVY_TEXT_NOTICE]} if heavy_used else {}),
             **(
@@ -2336,6 +2349,15 @@ class PlanningService:
             self._leave_scripting(concept_id, restore_status)
             raise PlanningError(REVISION_EDITED_MESSAGE, notice=REVISION_EDITED_MESSAGE)
         return self._persist_timeline(concept_id, result, checker, ctx, report)
+
+    @staticmethod
+    def _cut_warnings(plan_report: Mapping[str, Any], house_fixes: Sequence[str]) -> dict[str, Any]:
+        """`plan_warnings` (the key the draft's warnings list reads) with what the cut fixes only
+        warn about (planning/cut_fix.py) after the storyboard's own; nothing when there is none."""
+        messages = [fix_message(code) for code in house_fixes if is_cut_warning(code)]
+        if not messages:
+            return {}
+        return {"plan_warnings": [*(plan_report.get("plan_warnings") or []), *messages]}
 
     def _changed_since(self, timeline_id: uuid.UUID, fingerprint: str) -> bool:
         """True when the stored draft has changed since `fingerprint` was taken, or is gone."""
@@ -3151,6 +3173,7 @@ class PlanningService:
                         planned_uses=hit.planned_uses,
                         previously_rejected=str(scene.id) in rejected,
                         keyframe=self._keyframe(scene.keyframes),
+                        nhip=prompt_pace(scene.cut_profile),
                         owner_notes=correction.notes() if correction else (),
                         not_dishes=correction.removed_terms if correction else (),
                         verified_dishes=tuple(sorted(named[scene.id])),
@@ -3269,15 +3292,61 @@ class PlanningService:
         return path if path.is_file() else None
 
     def _images(self, shortlist: list[ShortlistScene]) -> tuple[tuple[str, Path], ...]:
-        """One keyframe per top scene (Spec §7.3), at most `claude_max_images`, taken
-        round-robin over the source clips so Claude sees several clips."""
+        """One picture per top scene (Spec §7.3), at most `claude_max_images`, taken
+        round-robin over the source clips so Claude sees several clips. The picture is the
+        scene's 4-frame strip (`scene_strip`: its pace, not one moment); a scene whose strip
+        cannot be made keeps its middle keyframe. The scenes and their number do not change."""
         picked = [s for s in shortlist if s.keyframe is not None]
-        spread = spread_by_source(picked, lambda s: s.source_video_id)
+        spread = spread_by_source(picked, lambda s: s.source_video_id)[
+            : self.settings.claude_max_images
+        ]
+        strips = self._scene_strips(spread) if self._strips_fit(len(spread)) else {}
         return tuple(
-            (s.scene_id, s.keyframe)
-            for s in spread[: self.settings.claude_max_images]
-            if s.keyframe
+            (s.scene_id, strips.get(s.scene_id) or s.keyframe) for s in spread if s.keyframe
         )
+
+    def _strips_fit(self, count: int) -> bool:
+        """A 2x2 strip is read only when each picture reaches the AI on its own and big enough:
+        agy joins several pictures into grid sheets (`agy_contact_sheet`, more than one image),
+        where a cell would shrink the frames to ~100 px, so there the middle keyframe stays; and
+        a resize limit under `MIN_STRIP_LONG_SIDE` would do the same."""
+        sheets = self._provider_in_use() == "agy" and self.settings.agy_contact_sheet and count > 1
+        return not sheets and self.settings.claude_image_max_px >= MIN_STRIP_LONG_SIDE
+
+    def _provider_in_use(self) -> str:
+        return self.planner._provider
+
+    def _scene_strips(self, scenes: Sequence[ShortlistScene]) -> dict[str, Path]:
+        """The strip of each scene that can have one (cut once, then read from its file)."""
+        if not scenes or not self.settings.planning_scene_strip:
+            return {}
+        try:
+            tools = resolve_tools(self.settings)
+        except VianError as exc:
+            logger.warning("no scene strips: %s", exc)
+            return {}
+
+        def one(scene: ShortlistScene) -> tuple[str, Path | None]:
+            try:
+                proxy = resolve_under_data_root(
+                    f"proxies/{scene.source_video_id}/analysis.mp4", settings=self.settings
+                )
+                folder = resolve_under_data_root(f"scenes/{scene.scene_id}", settings=self.settings)
+            except UnsafePathError:
+                return scene.scene_id, None
+            strip = ensure_strip(
+                tools,
+                proxy,
+                folder,
+                scene.start_ms,
+                scene.end_ms,
+                long_side=self.settings.claude_image_max_px,
+            )
+            return scene.scene_id, strip
+
+        with ThreadPoolExecutor(max_workers=STRIP_WORKERS) as pool:
+            found = dict(pool.map(one, scenes))
+        return {scene_id: path for scene_id, path in found.items() if path is not None}
 
     # ------------------------------------------------------------------ persistence
 

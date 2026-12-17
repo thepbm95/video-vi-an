@@ -48,6 +48,7 @@ from vian_studio.domain.errors import (
     InvalidMediaError,
     NotFoundError,
     UnsafePathError,
+    VianError,
 )
 from vian_studio.intelligence.indexing import (
     INDEX_JOB_PRIORITY,
@@ -71,7 +72,13 @@ from vian_studio.media.ffmpeg import (
 from vian_studio.media.probe import MediaInfo, MediaProbe
 from vian_studio.media.quality import QualityAnalyzer, QualityScores
 from vian_studio.media.scene_detector import SceneDetector, SceneSpan
-from vian_studio.models import Embedding, Job, Scene, SceneUsage
+from vian_studio.models import Embedding, Job, Scene, SceneUsage, SourceVideo
+from vian_studio.rendering.edge_black import (
+    EDGE_DARK_KEY,
+    EdgeDark,
+    edge_dark_meta,
+    measure_edge_dark,
+)
 from vian_studio.repositories import SceneRepository, SourceVideoRepository
 
 logger = logging.getLogger(__name__)
@@ -167,6 +174,16 @@ def check_proxy_duration(name: str, source: MediaInfo, proxy: MediaInfo) -> None
         )
 
 
+def store_edge_dark(factory: sessionmaker[Session], source_id: uuid.UUID, dark: EdgeDark) -> None:
+    """Record `dark` in `extracted_meta["edge_dark"]` (a new dict: JSON columns are not tracked)."""
+    with factory() as session:
+        row = session.get(SourceVideo, source_id)
+        if row is None:
+            return
+        row.extracted_meta = {**(row.extracted_meta or {}), EDGE_DARK_KEY: edge_dark_meta(dark)}
+        session.commit()
+
+
 class MediaAnalysisService:
     def __init__(
         self,
@@ -195,6 +212,7 @@ class MediaAnalysisService:
         proxy_rel = f"proxies/{source_id}/analysis.mp4"
         try:
             info = self.probe.probe(source_path)
+            self._note_edge_dark(source_id, source_path, info)
             proxy = resolve_under_data_root(proxy_rel, settings=self.settings)
             try:
                 build_proxy(
@@ -230,6 +248,18 @@ class MediaAnalysisService:
             session.commit()
 
     # ------------------------------------------------------------------ steps
+
+    def _note_edge_dark(self, source_id: uuid.UUID, path: Path, info: MediaInfo) -> None:
+        """Record the source's dark runs at its edges for the planner (no ffmpeg there). Best
+        effort: a failed measure records nothing and never fails the analysis."""
+        try:
+            dark = measure_edge_dark(
+                self.tools.ffmpeg, path, info.video_duration_ms or info.duration_ms
+            )
+            if dark is not None:
+                store_edge_dark(self.factory, source_id, dark)
+        except (VianError, OSError, SQLAlchemyError):
+            logger.warning("edge dark of source %s not recorded", source_id, exc_info=True)
 
     def _begin(
         self, source_id: uuid.UUID

@@ -10,7 +10,7 @@ import uuid
 from typing import Literal, Protocol, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from vian_studio.config import DEFAULT_PROJECT_ID
@@ -79,7 +79,11 @@ class BaoSaiLessonSource:
                 session.scalars(
                     select(FeedbackItem)
                     .where(FeedbackItem.active.is_(True))
-                    .order_by(FeedbackItem.created_at.desc(), FeedbackItem.id)
+                    .order_by(
+                        FeedbackItem.created_at.desc(),
+                        literal_column("feedback_items.rowid").desc(),
+                        FeedbackItem.id.desc(),
+                    )
                 )
             )
             if purpose == "scene_search":
@@ -106,7 +110,11 @@ def _examples(session: Session, item_ids: set[str]) -> dict[str, list[uuid.UUID]
     rows = session.execute(
         select(FeedbackEvent.id, FeedbackEvent.after)
         .where(FeedbackEvent.kind == "report_wrong")
-        .order_by(FeedbackEvent.created_at, FeedbackEvent.id)
+        .order_by(
+            FeedbackEvent.created_at,
+            literal_column("feedback_events.rowid"),
+            FeedbackEvent.id,
+        )
     )
     for event_id, after in rows:
         item_id = after.get("feedback_item_id") if isinstance(after, dict) else None

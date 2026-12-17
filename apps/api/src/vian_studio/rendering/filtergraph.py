@@ -1627,9 +1627,17 @@ def transition_joins(
         if overrides is not None and index in overrides and index < len(clips) - 1:
             custom = overrides[index]
         if custom is None:
-            join = TransitionJoin(
-                shortened_overlap(overlap, left), XFADE_TRANSITIONS.get(clip.transition_out, "fade")
-            )
+            shown = shortened_overlap(overlap, left)
+            join = TransitionJoin(shown, XFADE_TRANSITIONS.get(clip.transition_out, "fade"))
+            if overlap and not shown and left is not None:  # a cut nobody planned: say so (T5)
+                join = replace(
+                    join,
+                    warning=(
+                        f"transition_no_footage: clip {index} {clip.transition_out}: "
+                        f"{max(0, left)} ms of footage after source_out, it needs "
+                        f"{overlap}; drawn as a hard cut"
+                    ),
+                )
         else:
             join = _custom_join(index, clip, clips[index + 1], custom, overlap, left, head, fps)
             if join.custom is None:

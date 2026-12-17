@@ -13,6 +13,7 @@ from vian_studio.config import Settings
 from vian_studio.db import create_db_engine, session_factory
 from vian_studio.domain.enums import JobKind, JobStatus, SourcePlatform, SourceQuality, SourceStatus
 from vian_studio.domain.errors import InvalidMediaError
+from vian_studio.intelligence.edge_dark_backfill import run_edge_dark_backfill
 from vian_studio.jobs.runner import JobRunner
 from vian_studio.jobs.service import JobService
 from vian_studio.media.analysis_service import MediaAnalysisService
@@ -30,6 +31,7 @@ from vian_studio.models import (
     SourceVideo,
     Timeline,
 )
+from vian_studio.rendering.edge_black import EdgeDark, edge_dark_bounds
 from vian_studio.sources.storage import sha256_file, store_original
 from vian_studio.worker import register_handlers, register_pipeline_handlers
 
@@ -462,3 +464,40 @@ def test_a_failing_reanalysis_leaves_a_blocked_source_blocked(
     source = _source(factory, source_id)
     assert source.import_status is SourceStatus.BLOCKED
     assert source.last_error == "duplicate content"
+
+
+def test_intake_records_the_edge_dark_runs_of_the_source(
+    settings: Settings, factory: sessionmaker[Session], tmp_path: Path
+) -> None:
+    source_id = _import(settings, factory, tmp_path, media_factory.two_scenes_with_audio)
+    MediaAnalysisService(settings, factory).analyze_source(source_id)
+
+    meta = (_source(factory, source_id).extracted_meta or {})["edge_dark"]
+    assert meta["version"] == 1
+    assert {"head_hard_ms", "tail_hard_ms", "head_soft_ms", "tail_soft_ms"} <= set(meta)
+    assert edge_dark_bounds(_source(factory, source_id)) is not None
+
+
+def test_backfill_records_a_dark_source_and_skips_it_once_recorded(
+    settings: Settings, factory: sessionmaker[Session], tmp_path: Path
+) -> None:
+    # a 2 s flat near-black clip (luma ~20) is a uniform picture to the rule: no dark run
+    source_id = _import(settings, factory, tmp_path, lambda p: media_factory.dark(p, seconds=2.0))
+    lines: list[str] = []
+    assert run_edge_dark_backfill(settings, factory=factory, report=lines.append) == 0
+    assert edge_dark_bounds(_source(factory, source_id)) == EdgeDark(0, 0, 0, 0)
+
+    lines.clear()
+    assert run_edge_dark_backfill(settings, factory=factory, report=lines.append) == 0
+    assert lines == ["edge-dark: 0 nguồn cần đo"]
+
+
+def test_a_failed_measure_records_no_key_and_fails_no_job(
+    settings: Settings, factory: sessionmaker[Session], tmp_path: Path
+) -> None:
+    source_id = _import(settings, factory, tmp_path, media_factory.corrupt)
+    lines: list[str] = []
+    assert run_edge_dark_backfill(settings, factory=factory, report=lines.append) == 0
+    assert edge_dark_bounds(_source(factory, source_id)) is None
+    assert "edge_dark" not in (_source(factory, source_id).extracted_meta or {})
+    assert any("bỏ qua" in line for line in lines)

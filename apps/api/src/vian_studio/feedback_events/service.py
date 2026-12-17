@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session
 
 from vian_studio.api.audit import Actor
@@ -51,7 +51,13 @@ def list_feedback_events(
         stmt = stmt.where(FeedbackEvent.created_at >= since)
     if unlessoned_only:
         stmt = stmt.where(FeedbackEvent.lesson_id.is_(None))
-    stmt = stmt.order_by(FeedbackEvent.created_at.desc(), FeedbackEvent.id).limit(limit)
+    # `rowid` grows with every insert: events recorded in the same clock tick (Windows' clock is
+    # coarse) stay in insertion order rather than sorting by their random UUIDs.
+    stmt = stmt.order_by(
+        FeedbackEvent.created_at.desc(),
+        literal_column("feedback_events.rowid").desc(),
+        FeedbackEvent.id.desc(),
+    ).limit(limit)
     rows = list(session.scalars(stmt))
     rows.reverse()
     return [FeedbackEventOut.model_validate(row) for row in rows]

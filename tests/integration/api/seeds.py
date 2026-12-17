@@ -1,5 +1,6 @@
 """Database seeds for the API tests (no ffmpeg, no ML)."""
 
+import copy
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,6 +33,21 @@ def _ensure_approved_menu(env: ApiEnv) -> None:
         seed_snapshot(env.factory, [("Canh chua cá lóc", [])])
 
 
+def _begin_inside_the_guard(env: ApiEnv, timeline_id: uuid.UUID) -> None:
+    """Start every clip 100 ms inside its scene, as a draft planned by the cut fixes is: they keep
+    a clip out of the guard of a boundary (planning/cut_fix.SCENE_CUT_GUARD_MS), so an edit of a
+    draft that begins on the first frame of its scenes would have changes of that kind to report."""
+    with env.factory() as session:
+        row = session.get(Timeline, timeline_id)
+        assert row is not None
+        data = copy.deepcopy(row.data)
+        for clip in data["tracks"]["video"]:
+            clip["source_in_ms"] += 100
+            clip["source_out_ms"] += 100
+        row.data = data
+        session.commit()
+
+
 def seed_draft(
     env: ApiEnv,
     *,
@@ -39,6 +55,7 @@ def seed_draft(
     claims: Callable[[Library], list[dict[str, Any]]] | None = None,
     report: dict[str, Any] | None = None,
     menu: bool = True,
+    inside_guard: bool = False,
     **draft_kwargs: Any,
 ) -> Draft:
     if menu:
@@ -54,6 +71,8 @@ def seed_draft(
         draft_kwargs["claims"] = claims(library)
     draft = make_draft(library.bounds, **draft_kwargs)
     timeline_id = seed_timeline(env.factory, draft, status=status, report=report)
+    if inside_guard:
+        _begin_inside_the_guard(env, timeline_id)
     with env.factory() as session:
         script_id = session.scalars(
             select(Timeline.script_id).where(Timeline.id == timeline_id)

@@ -3,7 +3,7 @@
 Chạy bằng module (như các lệnh bảo trì khác của studio; repo không dùng `[project.scripts]`):
 ```powershell
 uv run python -m vian_studio.intelligence.rescan_library `
-  [--only ocr|regions] [--source ID] [--limit N] [--dry-run]
+  [--only ocr|regions|edge-dark|cut-profile] [--source ID] [--limit N] [--dry-run]
 ```
 
 1. **OCR dày (`--only ocr`)**:
@@ -31,7 +31,15 @@ uv run python -m vian_studio.intelligence.rescan_library `
    - Gọi lại đúng `vian_studio.intelligence.regions_backfill.run_backfill`, hỗ trợ `--source`,
      `--limit`, `--dry-run`, `--only-missing` / `--no-only-missing`.
 
-3. **Tiến trình & log**:
+3. **Nhịp cảnh (`--only cut-profile`)**: đo `scenes.cut_profile` (chuyển động, đoạn yên/động
+   tác/lia máy, mốc nên cắt; `intelligence/cut_profile.py`) từ proxy phân tích cho các cảnh chưa
+   có, có phiên bản cũ, hoặc đo trước khi cảnh có vùng. Không cần ML, chỉ cần ffmpeg. Chạy sau
+   bước vùng để `shot_size` có dữ liệu.
+
+   `--only edge-dark` (đo mép tối của nguồn, `edge_dark_backfill.py`) chỉ chạy riêng, không nằm
+   trong lần chạy mặc định (ocr, regions, cut-profile).
+
+4. **Tiến trình & log**:
    - In `n/N`, `cảnh/giây`, `còn khoảng ...` ra stdout và ghi đồng thời vào file log trong
      `<data_root>/logs/` (hoặc `--log-file`).
 """
@@ -58,6 +66,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from vian_studio.config import Settings, get_settings, resolve_under_data_root
 from vian_studio.db import create_db_engine, session_factory
 from vian_studio.domain.errors import IntelligenceDependencyError, UnsafePathError
+from vian_studio.intelligence.cut_profile import CutProfileFactory, build_cut_profile_stage
+from vian_studio.intelligence.cut_profile import run_backfill as run_cut_profile_backfill
+from vian_studio.intelligence.edge_dark_backfill import run_edge_dark_backfill
 from vian_studio.intelligence.eligibility import eligible_scene_clause
 from vian_studio.intelligence.ocr import build_ocr_engine
 from vian_studio.intelligence.protocols import OcrEngine
@@ -87,6 +98,14 @@ EXTRACT_TIMEOUT_S = 60.0
 _EDGE_MARGIN_RATIO = 0.08
 _EDGE_MARGIN_CAP_MS = 150
 _MIN_END_MARGIN_MS = 40
+
+OnlyStep = Literal["ocr", "regions", "edge_dark", "cut_profile"]
+ONLY_CHOICES: dict[str, OnlyStep] = {  # the order of the steps
+    "ocr": "ocr",
+    "regions": "regions",
+    "edge-dark": "edge_dark",
+    "cut-profile": "cut_profile",
+}
 
 OcrFactory = Callable[[Settings], OcrEngine | None]
 FrameExtractor = Callable[
@@ -575,7 +594,7 @@ def run_rescan(
     settings: Settings,
     *,
     factory: sessionmaker[Session],
-    only: Literal["ocr", "regions"] | None = None,
+    only: OnlyStep | None = None,
     source_id: uuid.UUID | None = None,
     only_missing: bool = True,
     limit: int | None = None,
@@ -588,11 +607,12 @@ def run_rescan(
     ocr_version: str = OCR_RESCAN_VERSION,
     ocr_factory: OcrFactory | None = None,
     regions_factory: RegionsFactory | None = None,
+    cut_profile_factory: CutProfileFactory | None = None,
     frame_extractor: FrameExtractor | None = None,
     log_file: Path | None = None,
     report: Callable[[str], None] | None = None,
 ) -> int:
-    """Chạy `ocr`, `regions`, hoặc cả hai theo thứ tự."""
+    """Chạy `ocr`, `regions`, `cut_profile` theo thứ tự mặc định; `edge_dark` chỉ chạy riêng."""
     target_log = (
         log_file if log_file is not None else (None if dry_run else _default_log_path(settings))
     )
@@ -613,6 +633,17 @@ def run_rescan(
     try:
         if target_log is not None:
             _emit(f"Ghi log tại: {target_log}")
+
+        if only == "edge_dark":
+            return run_edge_dark_backfill(
+                settings,
+                factory=factory,
+                source_id=source_id,
+                only_missing=only_missing,
+                limit=limit,
+                dry_run=dry_run,
+                report=_emit,
+            )
 
         if only in (None, "ocr"):
             code = run_ocr_rescan(
@@ -649,6 +680,20 @@ def run_rescan(
             if code != 0:
                 return code
 
+        if only in (None, "cut_profile"):
+            code = run_cut_profile_backfill(
+                settings,
+                factory=factory,
+                source_id=source_id,
+                only_missing=only_missing,
+                limit=limit,
+                dry_run=dry_run,
+                stage_factory=cut_profile_factory or build_cut_profile_stage,
+                report=_emit,
+            )
+            if code != 0:
+                return code
+
         return 0
     finally:
         if handle is not None:
@@ -658,12 +703,13 @@ def run_rescan(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="vian_studio.intelligence.rescan_library",
-        description=f"Lệnh bảo trì {COMMAND_NAME}: quét lại OCR dày + dò vùng (regions)",
+        description=f"Lệnh bảo trì {COMMAND_NAME}: quét OCR dày + dò vùng (regions) + nhịp cảnh",
     )
     parser.add_argument(
         "--only",
-        choices=("ocr", "regions"),
-        help="chỉ chạy một bước (`ocr` hoặc `regions`); mặc định chạy cả hai",
+        choices=tuple(ONLY_CHOICES),
+        help="chỉ chạy một bước (`ocr`, `regions`, `edge-dark`: đo mép tối của nguồn, hoặc "
+        "`cut-profile`); mặc định chạy `ocr`, `regions`, `cut-profile` (`edge-dark` chạy riêng)",
     )
     parser.add_argument("--source", help="chỉ quét các cảnh của source_video_id này")
     parser.add_argument("--limit", type=int, help="giới hạn N cảnh đầu cho mỗi bước")
@@ -750,7 +796,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_rescan(
             settings,
             factory=factory,
-            only=args.only,
+            only=None if args.only is None else ONLY_CHOICES[args.only],
             source_id=source_id,
             only_missing=args.only_missing,
             limit=args.limit,

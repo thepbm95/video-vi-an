@@ -60,8 +60,11 @@ from vian_studio.planning.storyboard_follow import (
 # SHA-256 of render_timeline_prompt(fixed_request()) measured at the start of S5 (timeline-v18,
 # commit f3c8b69), before this task touched prompts.py. They must never change with this task:
 # a prompt without a storyboard stays byte for byte as it was.
-DEFAULT_PROMPT_SHA = "540668bbfd363907adb6295d314e39da9d21eb5b396fa4d1c0ff05e90a2e29af"
-COMPACT_PROMPT_SHA = "88d779527a1076e60504c300847fcbb30aceeffd08673f06f9bac9f7574fd2d2"
+# Re-pinned 2026-12-16 (cut-and-join T3a): the one sentence about the pictures now says each is a
+# 2x2 strip of 4 moments. Re-pinned 2026-12-17 (T3b, timeline-v19): the `nhip` rule line, the
+# shorter picture sentence and default-values line; the version was bumped with it.
+DEFAULT_PROMPT_SHA = "c7c4ab68d84f19390bbdacddfdfa0c5e10264368ef30cfdb84c38a67e8e1b6fc"
+COMPACT_PROMPT_SHA = "9cf44b4ddf39d619a6ef7ebd503088887012bf8ba3b66a55cc54248ab3911e14"
 
 
 def sha(text: str) -> str:
@@ -75,8 +78,8 @@ def test_a_prompt_without_a_storyboard_is_byte_for_byte_the_old_one() -> None:
     assert sha(render_timeline_prompt(request, compact=True)) == COMPACT_PROMPT_SHA
 
 
-def test_the_prompt_version_is_kept_because_the_default_prompt_did_not_change() -> None:
-    assert TIMELINE_PROMPT_VERSION == "timeline-v18"
+def test_the_prompt_version_was_bumped_with_the_nhip_rule() -> None:
+    assert TIMELINE_PROMPT_VERSION == "timeline-v19"
 
 
 # ---- a storyboard in the prompt -----------------------------------------------------------------

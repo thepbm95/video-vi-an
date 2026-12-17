@@ -5,7 +5,7 @@ import re
 import uuid
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 
 from vian_studio.domain.enums import (
     ACTIVE_JOB_STATUSES,
@@ -90,6 +90,13 @@ class SceneRepository(Repository[Scene]):
         """Replace the whole JSON value (a fresh dict, so the change is always seen)."""
         scene = self.require(scene_id)
         scene.regions = None if regions is None else dict(regions)
+        self.session.flush()
+        return scene
+
+    def set_cut_profile(self, scene_id: uuid.UUID, profile: dict[str, Any] | None) -> Scene:
+        """Replace the whole JSON value (a fresh dict, so the change is always seen)."""
+        scene = self.require(scene_id)
+        scene.cut_profile = None if profile is None else dict(profile)
         self.session.flush()
         return scene
 
@@ -321,7 +328,11 @@ class FeedbackEventRepository(Repository[FeedbackEvent]):
         stmt = (
             select(FeedbackEvent)
             .where(FeedbackEvent.timeline_id == timeline_id)
-            .order_by(FeedbackEvent.created_at, FeedbackEvent.id)
+            .order_by(
+                FeedbackEvent.created_at,
+                literal_column("feedback_events.rowid"),
+                FeedbackEvent.id,
+            )
         )
         return builtins.list(self.session.scalars(stmt))
 
@@ -329,7 +340,11 @@ class FeedbackEventRepository(Repository[FeedbackEvent]):
         stmt = (
             select(FeedbackEvent)
             .where(FeedbackEvent.batch_id == batch_id)
-            .order_by(FeedbackEvent.created_at, FeedbackEvent.id)
+            .order_by(
+                FeedbackEvent.created_at,
+                literal_column("feedback_events.rowid"),
+                FeedbackEvent.id,
+            )
         )
         return builtins.list(self.session.scalars(stmt))
 

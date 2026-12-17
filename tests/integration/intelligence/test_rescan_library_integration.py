@@ -5,10 +5,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image
 from sqlalchemy.orm import Session, sessionmaker
 from tests.helpers.scenes import add_scene, add_source, make_factory, make_settings
 
+from vian_studio.intelligence.cut_profile import CutProfileStage
 from vian_studio.intelligence.protocols import OcrEngine, OcrSpan
 from vian_studio.intelligence.regions import RegionBox, RegionsStage
 from vian_studio.intelligence.rescan_library import main as rescan_main
@@ -86,6 +88,11 @@ def test_rescan_cli_runs_both_stages_writes_log_and_updates_heavy_text(
         lambda s, f: RegionsStage(s, f, _StubDetector(), motion=lambda *_a, **_k: None),
     )
 
+    monkeypatch.setattr(
+        "vian_studio.intelligence.rescan_library.build_cut_profile_stage",
+        lambda s, f: CutProfileStage(s, f, lambda *_a: np.zeros((20, 192, 108, 3), np.uint8)),
+    )
+
     log_path = tmp_path / "custom.log"
     code = rescan_main(
         [
@@ -117,3 +124,5 @@ def test_rescan_cli_runs_both_stages_writes_log_and_updates_heavy_text(
         assert heavy_text(scene_after.ocr, lambda rel: keyframe_size(rel, settings))
         assert scene_after.regions is not None
         assert scene_after.regions["version"] == "owlv2-test"
+        assert scene_after.cut_profile is not None
+        assert scene_after.cut_profile["version"] == "cut-profile-v2"

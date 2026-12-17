@@ -80,7 +80,7 @@ def test_format_rules_and_the_qc_prompt_do_not_change() -> None:
 
 
 def test_the_timeline_prompt_version_was_bumped_for_effects() -> None:
-    assert TIMELINE_PROMPT_VERSION == "timeline-v18"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v19"
 
 
 def test_a_dish_named_in_a_panel_may_cite_that_panel_scene() -> None:

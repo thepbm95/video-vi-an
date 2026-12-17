@@ -108,12 +108,10 @@ def test_0009_adds_scenes_regions_additively_and_is_reversible(tmp_path: Path) -
     try:
         columns = {c["name"]: c["nullable"] for c in inspect(engine).get_columns("scenes")}
         assert columns["regions"] is True
-        with Session(engine) as session:
-            scene = session.scalars(select(Scene)).one()
-            assert scene.regions is None  # an old scene is untouched
-            assert scene.ocr == [{"text": "keep"}] and scene.keyframes == ["a.webp"]
-        with engine.connect() as conn:
-            assert conn.execute(text("SELECT regions FROM scenes")).scalar() is None
+        with engine.connect() as conn:  # raw SQL: the ORM model has later columns (0011)
+            row = conn.execute(text("SELECT regions, ocr, keyframes FROM scenes")).one()
+        assert row[0] is None  # an old scene is untouched
+        assert row[1] == '[{"text": "keep"}]' and row[2] == '["a.webp"]'
     finally:
         engine.dispose()
 

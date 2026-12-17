@@ -237,7 +237,13 @@ def fixed_concept_request() -> ConceptRequest:
 # the manager's approval.
 # Đợt 4 (timeline-v18, 2026-12-10): 18 new effect lines and mood rules; the budget is NOT raised:
 # the lines were cut to fit (36,953 before the rewrite, 38,004 after; compact 37,992).
-TIMELINE_PROMPT_BUDGET = 38_008
+# timeline-v19 (2026-12-17), at most +300: the one
+# rule line about `nhip` (the action stretches of a scene; source_out not inside one) costs ~150
+# characters. The image sentence and one default-values line were shortened first (38,002 before,
+# 38,121 after; compact 38,109); 38,130 is the measured length rounded up, +122 over the old
+# budget. The fixed request has no `nhip` in its scenes: each scene with an action adds
+# ~20-45 characters of data, which this budget does not cover.
+TIMELINE_PROMPT_BUDGET = 38_130
 
 
 def test_the_whole_timeline_prompt_stays_within_budget() -> None:

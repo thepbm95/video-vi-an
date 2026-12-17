@@ -15,7 +15,17 @@ from tests.integration.planning.test_planning_flow import World, timeline_for
 
 from vian_studio.config import Settings
 from vian_studio.domain.enums import ContentPillar
+from vian_studio.models import Timeline
 from vian_studio.planning.claude_client import ClaudeRequest
+from vian_studio.planning.cut_fix import CUT_CODES
+
+
+def _house_fixes(timeline: Timeline) -> list[str]:
+    """The house fixes of the draft without the cut fixes (planning/cut_fix.py): the fake AI plans
+    every clip from the first frame of its scene, which the guard of the scene boundary moves; those
+    have their own tests (tests/unit/planning/test_cut_fix.py)."""
+    fixes: list[str] = timeline.validation_report["house_fixes"]
+    return [code for code in fixes if code.partition(":")[0] not in CUT_CODES]
 
 
 @pytest.fixture
@@ -57,7 +67,7 @@ def test_a_third_and_fourth_shake_are_trimmed_and_the_draft_is_kept_without_a_se
     shaking = [i for i, clip in enumerate(video) if clip.get("motion") == "shake"]
     assert shaking == [0, 3]
     assert timeline.validation_report is not None
-    assert timeline.validation_report["house_fixes"] == [
+    assert _house_fixes(timeline) == [
         "shake_removed:clip_5",
         "shake_removed:clip_6",
     ]
@@ -93,7 +103,7 @@ def test_a_third_and_fourth_strong_transition_are_softened_without_a_second_ai_c
         "dissolve",
     ]
     assert timeline.validation_report is not None
-    assert timeline.validation_report["house_fixes"] == [
+    assert _house_fixes(timeline) == [
         "strong_transition_softened:clip_2",
         "strong_transition_softened:clip_3",
     ]
@@ -137,4 +147,4 @@ def test_overlapping_texts_of_a_legacy_format_are_trimmed_and_stored_without_a_s
     assert (text[2]["start_ms"], text[2]["end_ms"]) == (24_000, 25_400)
     assert (text[1]["start_ms"], text[1]["end_ms"]) == (25_500, 28_000)  # the CTA, unchanged
     assert timeline.validation_report is not None
-    assert timeline.validation_report["house_fixes"] == ["text_overlap_trimmed:overlay_2"]
+    assert _house_fixes(timeline) == ["text_overlap_trimmed:overlay_2"]

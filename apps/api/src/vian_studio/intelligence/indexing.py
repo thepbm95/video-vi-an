@@ -49,6 +49,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from vian_studio.config import Settings, resolve_under_data_root
 from vian_studio.domain.enums import EmbeddingEntityType, JobKind, SourceStatus
 from vian_studio.domain.errors import IntelligenceDependencyError, NotFoundError
+from vian_studio.intelligence.cut_profile import CutProfileFactory, build_cut_profile_stage
 from vian_studio.intelligence.eligibility import eligible_scene_clause
 from vian_studio.intelligence.embedder import build_embedder, open_clip_model_id
 from vian_studio.intelligence.index import (
@@ -481,6 +482,19 @@ def _run_regions(ctx: JobContext, source_id: uuid.UUID, regions: RegionsFactory)
         return {"regions_error": _hide_paths(f"{type(exc).__name__}: {exc}", ctx.settings)}
 
 
+def _run_cut_profile(
+    ctx: JobContext, source_id: uuid.UUID, cut_profile: CutProfileFactory
+) -> dict[str, Any]:
+    """Best effort: the rhythm of every scene of the source (intelligence/cut_profile.py). Needs
+    no flag and no ML extra; a failure goes to the result and never fails the index job."""
+    try:
+        stage = cut_profile(ctx.settings, ctx.session_factory)
+        return {"cut_profile": stage.run_source(source_id).to_payload()}
+    except Exception as exc:
+        logger.exception("cut_profile for source %s failed", source_id)
+        return {"cut_profile_error": _hide_paths(f"{type(exc).__name__}: {exc}", ctx.settings)}
+
+
 def _recheck_flow_idea(
     ctx: JobContext, source_id: uuid.UUID, embedder: Any
 ) -> dict[str, Any] | None:
@@ -510,6 +524,7 @@ def _recheck_flow_idea(
 def make_source_index_handler(
     adapters: AdapterFactory = build_adapters,
     regions: RegionsFactory = build_regions_stage,
+    cut_profile: CutProfileFactory = build_cut_profile_stage,
 ) -> JobHandler:
     """`JobKind.SOURCE_INDEX` handler factory. Payload: `{"source_id": "<uuid>"}`.
 
@@ -524,6 +539,10 @@ def make_source_index_handler(
     (intelligence/regions.py): its numbers go to the result as `regions`; if it cannot run, the
     reason goes to `regions_skipped` (missing `ml` extra) or `regions_error`, and the index job
     still succeeds.
+
+    After the regions stage (so `shot_size` can use them) the pass measures the rhythm of each
+    scene (`cut_profile`, no flag, no ML): the numbers go to the result as `cut_profile`, a
+    failure as `cut_profile_error`; the index job still succeeds.
     """
 
     def handle_source_index(ctx: JobContext) -> dict[str, Any]:
@@ -552,6 +571,7 @@ def make_source_index_handler(
             output = {**result.to_payload(), "passes": passes}
             if ctx.settings.import_regions:
                 output.update(_run_regions(ctx, source_id, regions))
+            output.update(_run_cut_profile(ctx, source_id, cut_profile))
             note = _recheck_flow_idea(ctx, source_id, selected.embedder)
             if note is not None:
                 output["flow_recheck"] = note

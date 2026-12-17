@@ -77,7 +77,12 @@ from vian_studio.planning.schemas import (
 )
 from vian_studio.planning.schemas import Timeline as SchemaTimeline
 from vian_studio.rendering.audio_policy import music_asset_id
-from vian_studio.rendering.edge_black import leading_black_ms, trailing_black_ms
+from vian_studio.rendering.edge_black import (
+    EdgeReading,
+    edge_use_warnings,
+    read_head,
+    read_tail,
+)
 from vian_studio.rendering.end_card import EndCardContent, content_from_info
 from vian_studio.rendering.filtergraph import (
     SCENE_EDGE_GUARD_MS,
@@ -569,9 +574,20 @@ class RenderService:
             rows = load_scene_rows(session, timeline.scene_ids)
         clips: dict[str, ClipAsset] = {}
         probed: dict[Path, MediaInfo] = {}
-        # per source file: the black it opens on / ends on (probed only for a scene at that edge)
-        lead_black: dict[Path, int] = {}
-        tail_black: dict[Path, int] = {}
+        # per source file: how it opens / ends (probed only for a scene at that edge)
+        head_reads: dict[Path, EdgeReading] = {}
+        tail_reads: dict[Path, EdgeReading] = {}
+        edge_warnings: list[str] = []  # held black and dark runs at a clip's edge
+        # per scene: where it is used (clips and the panels of collages) and the window each reads
+        windows: dict[str, list[tuple[str, int, int]]] = {}
+        for number, used in enumerate(timeline.tracks.video):
+            windows.setdefault(used.scene_id, []).append(
+                (f"clip {number}", used.source_in_ms, used.source_out_ms)
+            )
+            for panel in used.panels:
+                windows.setdefault(panel.scene_id, []).append(
+                    (f"clip {number} panel", panel.source_in_ms, panel.source_out_ms)
+                )
         infos: dict[str, MediaInfo] = {}  # per scene: its source's picture size (3D cues)
         color_off: dict[str, str] = {}  # per scene: why its source is not BT.709 (3D)
         ocr_scenes: set[str] = set()  # scenes with text burned in: no swirl (3D)
@@ -604,17 +620,45 @@ class RenderService:
             if row.source.duration_ms is not None:
                 lengths.append(row.source.duration_ms)
             file_end = min(lengths)
-            if row.scene.start_ms == 0 and path not in lead_black:
-                lead_black[path] = leading_black_ms(self.tools.ffmpeg, path)
-            if row.scene.end_ms >= file_end - SCENE_EDGE_GUARD_MS and path not in tail_black:
-                tail_black[path] = trailing_black_ms(self.tools.ffmpeg, path, file_end)
+            at_start = row.scene.start_ms == 0  # no neighbouring shot before it
+            at_end = row.scene.end_ms >= file_end - SCENE_EDGE_GUARD_MS  # ... nor after it
+            if at_start and path not in head_reads:
+                head_reads[path] = read_head(self.tools.ffmpeg, path)
+            if at_end and path not in tail_reads:
+                tail_reads[path] = read_tail(self.tools.ffmpeg, path, file_end)
+            lead = head_reads[path].hold_ms if at_start else 0
+            tail = tail_reads[path].hold_ms if at_end else 0
             readable_from, readable_until = scene_read_bounds(
                 row.scene.start_ms,
                 row.scene.end_ms,
                 file_end,
-                lead_black.get(path, 0),
-                tail_black.get(path, 0),
+                lead,
+                tail,
             )
+            # What each use of the scene reads of its file's edges (its REAL window, not the
+            # scene's): the black held, and a fade or outro read as the source is, never held.
+            uses = windows.get(scene_id) or [
+                (f"scene {scene_id}", row.scene.start_ms, row.scene.end_ms)
+            ]
+            soft_head = head_reads[path].soft_ms if at_start else 0
+            soft_tail = tail_reads[path].soft_ms if at_end else 0
+            for where, use_in, use_out in uses:
+                for message in edge_use_warnings(
+                    scene_id,
+                    where,
+                    use_in,
+                    use_out,
+                    file_end=file_end,
+                    lead=lead,
+                    tail=tail,
+                    soft_head=soft_head,
+                    soft_tail=soft_tail,
+                    readable_from=readable_from,
+                    readable_until=readable_until,
+                ):
+                    if message not in edge_warnings:
+                        logger.warning(message)
+                        edge_warnings.append(message)
             mean_luma, clipped_share = (
                 self._scene_luma(row.scene) if scene_id in bloom_scenes else (None, None)
             )
@@ -693,7 +737,8 @@ class RenderService:
                 color_off=color_off,
                 ocr_scenes=frozenset(ocr_scenes),
                 steam_motion=self._steam_motion(timeline, rows, clips),
-            )
+            ),
+            warnings=edge_warnings,
         )
         card = self._end_card(timeline, rows, resolved.warnings)
         resolved.assets = replace(resolved.assets, end_card=card)

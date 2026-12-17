@@ -9,7 +9,7 @@ one feedback event per operation and the audit row in ONE transaction. A refused
 """
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -53,6 +53,7 @@ from vian_studio.models import FeedbackEvent, Job, RenderJob, Scene, Script, Tim
 from vian_studio.models.base import utcnow
 from vian_studio.planning.claim_review import APPROVALS_KEY, claim_digest, stored_approvals
 from vian_studio.planning.claims import ClaimChecker, scene_clip_text
+from vian_studio.planning.cut_fix import SceneCutFacts, retimed_beats, scene_cut_facts
 from vian_studio.planning.effects import (
     MAX_STRONG_TRANSITIONS,
     TEXT_ANIMATIONS,
@@ -516,11 +517,16 @@ def apply_edit(
             animated,
             dissolve_ms=settings.render_dissolve_ms,
             fps=settings.render_fps,
+            scene_facts={sid: scene_cut_facts(row.scene, row.source) for sid, row in rows.items()},
+            chosen_scenes=_chosen_transition_any(state),
         )
         final = validate_output(
             TimelineDraft,
             {
-                "beats": [b.model_dump(mode="json") for b in draft.beats],
+                "beats": [
+                    b.model_dump(mode="json")
+                    for b in retimed_beats(draft.beats, draft.timeline, normalised)
+                ],
                 "timeline": normalised.model_dump(mode="json"),
             },
             context,
@@ -650,6 +656,19 @@ def _chosen_transition_scenes(state: EditState) -> set[str]:
     return chosen
 
 
+def _chosen_transition_any(state: EditState) -> set[str]:
+    """The scenes whose transition (of any kind) the person chose in this request, or whose old
+    one an undo put back: the cut fixes (planning/cut_fix.py) never change those transitions."""
+    chosen: set[str] = set()
+    for event in state.events:
+        if event.kind not in ("transition_change", "undo") or event.after is None:
+            continue
+        if event.scene_ref:
+            chosen.add(event.scene_ref)
+        chosen.update(str(restored["scene_ref"]) for restored in event.after.get("softened") or [])
+    return chosen
+
+
 def _kept_transitions(timeline: Any, chosen: set[str]) -> list[int]:
     """The clips (in the saved video) whose chosen strong transition is still strong."""
     return [
@@ -740,11 +759,16 @@ def _normalise(
     animated_scenes: frozenset[str] = frozenset(),
     dissolve_ms: int | None = None,
     fps: int | None = None,
+    scene_facts: Mapping[str, SceneCutFacts] | None = None,
+    chosen_scenes: set[str] | None = None,
 ) -> tuple[Any, list[str]]:
     """The house rules after an edit: the server is where the editing limits live. `keep_scenes`:
     scenes whose strong transition the person chose now (kept; another strong one is lowered).
     `lid_scenes`: scenes with a pot that gets steam only with a lid moment (R1e).
-    `animated_scenes`: scenes cut from an animated clip (no text runs over the cut into one)."""
+    `animated_scenes`: scenes cut from an animated clip (no text runs over the cut into one).
+    `scene_facts`: what the library knows of the scenes, for the cut fixes (planning/cut_fix.py);
+    `chosen_scenes`: scenes whose transition the person chose now, which those fixes only warn
+    about (their source windows are still slid out of dark edges and for a transition's footage)."""
     timeline = draft.timeline
     if fmt is None:
         return timeline, []
@@ -762,6 +786,12 @@ def _normalise(
         animated_scenes=animated_scenes,
         dissolve_ms=dissolve_ms,
         fps=fps,
+        scene_facts=scene_facts,
+        keep_transitions=frozenset(
+            index
+            for index, clip in enumerate(timeline.tracks.video)
+            if str(clip.scene_id) in (chosen_scenes or ())
+        ),
     )
     timeline, numeral_fixes = apply_numerals(timeline, draft.beats, fmt)
     timeline, checklist_fixes = apply_checklist(timeline, fmt)

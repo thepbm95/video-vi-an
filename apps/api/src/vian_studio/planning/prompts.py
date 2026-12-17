@@ -45,8 +45,8 @@ from vian_studio.planning.schemas import (
 from vian_studio.rendering.filtergraph import FOCUS_ZOOM_GAIN, FREEZE_PUSH_ZOOM, ZOOM_GAIN
 
 CONCEPT_PROMPT_VERSION = "concept-v8"
-TIMELINE_PROMPT_VERSION = "timeline-v18"
-STORYBOARD_PROMPT_VERSION = "storyboard-v2"
+TIMELINE_PROMPT_VERSION = "timeline-v19"
+STORYBOARD_PROMPT_VERSION = "storyboard-v3"
 IDEA_COMPLETE_PROMPT_VERSION = "idea-complete-v2"
 QC_PROMPT_VERSION = "editorial-qc-v2"
 REPAIR_MAX_ANSWER_CHARS = 20_000
@@ -84,6 +84,8 @@ scene_id dùng tối đa một lần; source_in_ms/source_out_ms nằm trong sta
 của kiểu) theo luật kiểu video ở trên; không cắt món quá nhanh so với luật đó. Cảnh có ocr_text \
 là cảnh có chữ in sẵn: đừng đặt chữ đè lên vùng đó.
 - Không dùng quá 30% thời lượng từ cùng một source video nếu còn lựa chọn khác.
+- nhip (nếu có): dong = đoạn có động tác (ms từ đầu cảnh), co = cỡ cảnh; không đặt \
+source_out_ms bên trong một đoạn dong, trừ khi cảnh sau nối tiếp đúng động tác đó.
 - Hook tối đa {MAX_HOOK_WORDS} từ, có text overlay style hook_primary bắt đầu ở 0 ms.
 - CTA ưu tiên câu hỏi tạo bình luận, không ép đặt bàn.
 - music_asset_id luôn null (nhân viên chọn nhạc trong TikTok).
@@ -568,6 +570,10 @@ class ShortlistScene:
     planned_uses: int = 0
     previously_rejected: bool = False
     keyframe: Path | None = None
+    # The pace of the scene (T3b), from `cut_profile` (`intelligence.cut_profile.prompt_pace`):
+    # {"dong": ["1200-2100"], "co": "can"}: the action stretches (ms from the scene's start) and the
+    # shot size, nothing else (no peaks, no cut points). `to_prompt` leaves it out while None.
+    nhip: Mapping[str, Any] | None = None
     owner_notes: tuple[str, ...] = ()  # Báo sai corrections, in staff words
     # Dish names (and aliases) staff reported this scene is NOT (Báo sai): for the planner's dish
     # checker and dish counts only. Claude reads them as `owner_notes`; `to_prompt` omits this.
@@ -586,7 +592,7 @@ class ShortlistScene:
     # Minimum clip duration (ms) for an origin='animated' scene; None for normal footage.
     animated_min_ms: int | None = None
 
-    def to_prompt(self) -> dict[str, Any]:
+    def to_prompt(self, *, pace: bool = True) -> dict[str, Any]:
         # The duration is end_ms - start_ms. A field at its default is left out: an absent
         # recent_uses/planned_uses is 0, an absent previously_rejected is false, an absent
         # owner_notes means no note (the timeline prompt's rule says so).
@@ -614,6 +620,8 @@ class ShortlistScene:
             data["has_heavy_text"] = True
         if self.animated_min_ms is not None:
             data["animated_min_ms"] = self.animated_min_ms
+        if pace and self.nhip is not None:
+            data["nhip"] = self.nhip
         return data
 
 
@@ -1063,8 +1071,8 @@ def render_timeline_prompt(request: TimelineRequest, *, compact: bool = False) -
         "Cảnh có previously_rejected=true nằm trong video đã bị từ chối: chỉ dùng nếu khác hẳn "
         "cách dùng cũ. recent_uses cao nghĩa là cảnh đã dựng nhiều gần đây; planned_uses là số "
         "kịch bản gần đây (chưa dựng) đã dùng cảnh: ưu tiên cảnh có hai số này thấp.",
-        "Trường vắng mặt trong shortlist nghĩa là giá trị mặc định: recent_uses và planned_uses "
-        "bằng 0, previously_rejected là không, owner_notes không có ghi chú.",
+        "Trường vắng mặt trong shortlist là giá trị mặc định: hai số trên bằng 0, "
+        "previously_rejected là không, owner_notes không có ghi chú.",
         recent_timelines_rule(request.overlap_window, request.overlap_max),
         OWNER_FEEDBACK_RULE,
         REVISION_WISH_RULE,
@@ -1094,8 +1102,8 @@ def render_timeline_prompt(request: TimelineRequest, *, compact: bool = False) -
     ]
     if request.images:
         parts.append(
-            "Ảnh keyframe đã thu nhỏ của các cảnh đứng đầu shortlist được liệt kê ở cuối prompt "
-            "theo số thứ tự; mỗi dòng ghi “ảnh N = cảnh S” (ảnh N thuộc cảnh S)."
+            "Ảnh ở cuối prompt: “ảnh N = cảnh S”, lưới 2x2 của 4 thời điểm đều trong cảnh, đọc "
+            "trái→phải rồi trên→dưới (số 1–4 ở góc ô)."
         )
     return "\n\n".join(parts)
 
@@ -1158,7 +1166,7 @@ def render_storyboard_prompt(request: StoryboardRequest) -> str:
         data_block(
             "concept", {"concept_id": request.concept_id, **concept.model_dump(mode="json")}
         ),
-        data_block("shortlist", [scene.to_prompt() for scene in request.shortlist]),
+        data_block("shortlist", [scene.to_prompt(pace=False) for scene in request.shortlist]),
         data_block(
             "visual_options",
             {
@@ -1181,9 +1189,10 @@ def render_storyboard_prompt(request: StoryboardRequest) -> str:
     ]
     if request.images:
         parts.append(
-            "Ảnh keyframe của các cảnh đứng đầu shortlist được liệt kê ở cuối prompt theo số thứ "
-            "tự; mỗi dòng ghi “ảnh N = cảnh S”. keyframe_n của một cảnh là số N của đúng ảnh ấy; "
-            "cảnh không có ảnh thì bỏ keyframe_n."
+            "Ảnh của các cảnh đứng đầu shortlist được liệt kê ở cuối prompt theo số thứ tự; mỗi "
+            "dòng ghi “ảnh N = cảnh S”. Mỗi ảnh là lưới 2x2 gồm 4 thời điểm đều trong cảnh, đọc "
+            "trái sang phải rồi trên xuống dưới (số 1–4 ở góc ô). keyframe_n của một cảnh là số N "
+            "của đúng ảnh ấy; cảnh không có ảnh thì bỏ keyframe_n."
         )
     return "\n\n".join(part for part in parts if part)
 

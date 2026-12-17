@@ -220,4 +220,4 @@ def test_every_sticker_is_named_in_the_prompt_line(name: str) -> None:
 
 
 def test_the_prompt_version_is_bumped() -> None:
-    assert TIMELINE_PROMPT_VERSION == "timeline-v18"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v19"

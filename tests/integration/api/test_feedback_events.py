@@ -19,6 +19,7 @@ from vian_studio.domain.enums import JobKind
 from vian_studio.feedback_events.schemas import FeedbackEventIn, FeedbackEventOut
 from vian_studio.feedback_events.service import list_feedback_events, record_feedback_event
 from vian_studio.models import Concept, FeedbackEvent, FeedbackItem, Job, Script, Timeline
+from vian_studio.repositories import FeedbackEventRepository
 
 MENU: list[tuple[str, list[str]]] = [("Canh chua cá lóc", []), ("Cá kho tộ", [])]
 
@@ -172,6 +173,50 @@ def test_list_filters_by_timeline_and_kind_and_since(env: ApiEnv) -> None:
         newest = list_feedback_events(session, DEFAULT_PROJECT_ID, limit=2)
         assert [e.clip_index for e in newest] == [1, 2]  # the newest two, still oldest first
     assert second != first
+
+
+def test_list_orders_same_timestamp_events_by_insertion_order(env: ApiEnv) -> None:
+    """Two events written in the same clock tick share `created_at` (Windows' clock is coarse);
+    listing must keep their insertion order instead of sorting by their random UUIDs."""
+    tied = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
+    timeline_id = uuid.uuid4()
+    batch_id = uuid.uuid4()
+    # Neither ascending nor descending UUID order matches insertion order [0, 1, 2, 3].
+    ids = [
+        uuid.UUID("00000000-0000-0000-0000-000000000002"),
+        uuid.UUID("00000000-0000-0000-0000-000000000004"),
+        uuid.UUID("00000000-0000-0000-0000-000000000001"),
+        uuid.UUID("00000000-0000-0000-0000-000000000003"),
+    ]
+    who = _who(env)
+    with env.factory() as session:
+        for index, event_id in enumerate(ids):
+            session.add(
+                FeedbackEvent(
+                    id=event_id,
+                    project_id=DEFAULT_PROJECT_ID,
+                    source="storyboard",
+                    kind="shot_verdict" if index < 3 else "storyboard_note",
+                    timeline_id=timeline_id,
+                    batch_id=batch_id,
+                    clip_index=index,
+                    actor_id=str(who.user_id),
+                    actor_name=who.display_name,
+                    created_at=tied,
+                    updated_at=tied,
+                )
+            )
+            session.flush()
+        session.commit()
+    with env.factory() as session:
+        listed = list_feedback_events(session, DEFAULT_PROJECT_ID)
+        assert [e.clip_index for e in listed] == [0, 1, 2, 3]
+        assert [e.id for e in listed] == ids
+        newest_two = list_feedback_events(session, DEFAULT_PROJECT_ID, limit=2)
+        assert [e.clip_index for e in newest_two] == [2, 3]
+        repo = FeedbackEventRepository(session)
+        assert [e.clip_index for e in repo.list_for_timeline(timeline_id)] == [0, 1, 2, 3]
+        assert [e.clip_index for e in repo.list_for_batch(batch_id)] == [0, 1, 2, 3]
 
 
 def test_get_endpoint_filters_and_returns_every_field(env: ApiEnv) -> None:
