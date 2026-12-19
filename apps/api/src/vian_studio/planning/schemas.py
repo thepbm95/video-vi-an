@@ -554,7 +554,9 @@ class VideoClip(_Model):
     sticker: Sticker = "none"
     # Hot vapour above the dish (planning/effects.py, rendering/overlays.py); one that may not stay
     # is removed by the house rules, never rejected here.
-    steam: bool = False
+    # Dropped: not in the planner's schema; an old draft may still carry
+    # it (the house rules remove it, `steam_not_in_format`; the render leaves it out).
+    steam: bool = Field(default=False, json_schema_extra={"code_only": True})
     # A frosted-glass tag with the name of the dish VERIFIED for this clip (planning/effects.py,
     # rendering/overlays.py); one that may not stay is removed by the house rules, never rejected.
     glass_tag: bool = False

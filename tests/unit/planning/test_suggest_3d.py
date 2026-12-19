@@ -20,6 +20,7 @@ from vian_studio.planning.suggest_3d import (
     MAX_REASON_WORDS,
     MAX_SUGGESTIONS,
     PROMPT_BUDGET,
+    PROPOSED_OVERLAYS_3D,
     SUGGEST_3D_RULE,
     SceneFacts,
     Suggestion3d,
@@ -72,8 +73,9 @@ FIVE = (3000, 4000, 4000, 3000, 3000)
 
 
 def test_the_effects_are_the_approved_allow_list_and_nothing_else() -> None:
-    assert set(EFFECTS) == set(TRANSITIONS_3D) | set(OVERLAYS_3D)
-    assert len(EFFECTS) == 9
+    assert set(EFFECTS) == set(TRANSITIONS_3D) | set(PROPOSED_OVERLAYS_3D)
+    assert set(OVERLAYS_3D) - set(EFFECTS) == {"steam3"}
+    assert len(EFFECTS) == 8
     assert {kind_of(e) for e in TRANSITIONS_3D} == {"transition_3d"}
     assert {kind_of(e) for e in OVERLAYS_3D} == {"overlay_3d"}
     assert kind_of("ripple") is None
@@ -81,7 +83,7 @@ def test_the_effects_are_the_approved_allow_list_and_nothing_else() -> None:
 
 
 def test_every_effect_has_a_name_staff_may_read_and_the_cost_is_free() -> None:
-    assert set(EFFECT_LABELS) == set(EFFECTS)
+    assert set(EFFECT_LABELS) == set(EFFECTS) | {"steam3"}  # steam3: a stored draft may have it
     for label in EFFECT_LABELS.values():
         assert label.strip() and is_display_safe(label)
     assert COST_LABEL == "Miễn phí, chạy tại máy"
@@ -101,21 +103,16 @@ def test_sparks_need_fire_in_the_scene_and_on_screen_during_the_clip() -> None:
     assert refusal("sparks2", 1, clips, gone) is not None  # the fire is on screen after the clip
 
 
-def test_steam_needs_a_dish_or_an_opened_pot() -> None:
-    clips = video(*FIVE)
-    assert refusal("steam3", 2, clips, facts(c2=seen())) is not None
-    bowl = facts(c2=SceneFacts(start_ms=START, regions=BOWL))
-    assert refusal("steam3", 2, clips, bowl) is None
-    pot = facts(c2=SceneFacts(start_ms=START, regions=POT_UNSURE, needs_lid_time=True))
-    assert refusal("steam3", 2, clips, pot) is not None  # nobody said when the lid comes off
-
-
-def test_steam_over_an_unsure_pot_waits_for_the_moment_a_person_gave() -> None:
+def test_steam3_is_never_proposed_any_more() -> None:
+    """Steam was dropped: not even over a bowl, nor an opened pot. The renderer's
+    own steam rules stay tested in test_threejs_graph (a draft may still carry steam3)."""
     clips = video(*FIVE, c2={"steam_open_ms": 1500})
+    bowl = facts(c2=SceneFacts(start_ms=START, regions=BOWL))
     pot = facts(c2=SceneFacts(start_ms=START, regions=POT_UNSURE, needs_lid_time=True))
-    assert refusal("steam3", 2, clips, pot) is None
-    clips[2]["steam_open_ms"] = 3800  # under a second of the clip is left
-    assert refusal("steam3", 2, clips, pot) is not None
+    for known in (facts(c2=seen()), bowl, pot):
+        assert refusal("steam3", 2, clips, known) is not None
+    assert "steam3" not in EFFECTS and "steam3" not in SUGGEST_3D_RULE
+    assert kind_of("steam3") == "overlay_3d"  # an old draft's steam3 is still a known overlay
 
 
 def test_swirl_is_not_drawn_where_a_scene_has_its_own_text() -> None:

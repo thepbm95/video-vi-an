@@ -32,7 +32,7 @@ VOICE = {
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(_env_file=None, render_fps=30)
+    return Settings(_env_file=None, render_fps=30, render_long_dissolve_ms=300)
 
 
 @pytest.fixture
@@ -180,7 +180,9 @@ def test_music_is_looped_quiet_and_ducked_under_the_voiceover(
 @pytest.fixture
 def muting() -> FilterGraphBuilder:
     return FilterGraphBuilder(
-        Settings(_env_file=None, render_fps=30, render_source_audio="mute"),
+        Settings(
+            _env_file=None, render_fps=30, render_source_audio="mute", render_long_dissolve_ms=300
+        ),
         TextLayouter(ApproxMeasure()),
     )
 

@@ -31,6 +31,7 @@ from vian_studio.planning.display_text import is_display_safe
 from vian_studio.planning.effects import MAX_STRONG_TRANSITIONS, SOFT_TRANSITIONS
 from vian_studio.planning.prompts import data_block
 from vian_studio.rendering.filtergraph import (
+    DEFAULT_LONG_DISSOLVE_MS,
     SitePlan,
     place_logo,
     plan_threejs_sites,
@@ -56,6 +57,7 @@ PROMPT_BUDGET = 8_000
 RULE_BUDGET = 1_800
 FPS = 30  # the studio's frame rate (Settings.render_fps), the default of the rules below
 DISSOLVE_MS = 300  # Settings.render_dissolve_ms
+LONG_DISSOLVE_MS = DEFAULT_LONG_DISSOLVE_MS  # Settings.render_long_dissolve_ms
 MAX_TAGS = 4
 MAX_TAG_CHARS = 30
 # A source this crop-free (a 9:16 picture) is assumed when the regions are read: the real size is
@@ -63,7 +65,9 @@ MAX_TAG_CHARS = 30
 ASSUMED_FRAME = (1080, 1920)
 
 Kind = Literal["transition_3d", "overlay_3d"]
-EFFECTS: tuple[str, ...] = (*TRANSITIONS_3D, *OVERLAYS_3D)
+# steam3 is not proposed any more (steam was dropped); old drafts keep it.
+PROPOSED_OVERLAYS_3D: tuple[str, ...] = tuple(o for o in OVERLAYS_3D if o != "steam3")
+EFFECTS: tuple[str, ...] = (*TRANSITIONS_3D, *PROPOSED_OVERLAYS_3D)
 # What staff read (the same names as the storyboard's 3D suggestions, web `THREEJS_LABELS`).
 EFFECT_LABELS: dict[str, str] = {
     "shatter": "Vỡ thành mảnh",
@@ -84,10 +88,9 @@ SUGGEST_3D_RULE = (
     "hiệu ứng nằm trong `can` của đúng cảnh; không có thì bỏ qua cảnh.\n"
     "- Chuyển cảnh 3D (shatter, curl, particles, ink-bleed, swirl) vẽ vào cảnh sau của clip đó; "
     "`strong_left` là số chuyển cảnh mạnh còn được thêm.\n"
-    "- Lớp phủ 3D: logo3d, carousel, sparks2 (tia lửa, chỉ khi có lửa thật), steam3 (hơi nóng, "
-    "chỉ khi có món hoặc nồi đã mở vung).\n"
+    "- Lớp phủ 3D: logo3d, carousel, sparks2 (tia lửa, chỉ khi có lửa thật).\n"
     "- Bám đúng động tác thật trong cảnh (đảo chảo, lửa bùng, mở vung, bưng món) theo `tags`, "
-    "`fire`, `steam`; không đoán động tác không có và không bịa tên món.\n"
+    "`fire`; không đoán động tác không có và không bịa tên món.\n"
     f"- Tối đa {MAX_SUGGESTIONS} gợi ý, mỗi mục gồm clip_index, effect và một câu tiếng Việt tự "
     f"nhiên nêu lý do, không quá {MAX_REASON_WORDS} từ. Không có chỗ thật sự hợp thì trả danh "
     "sách rỗng."
@@ -259,6 +262,7 @@ def site_plan(
     *,
     fps: int = FPS,
     dissolve_ms: int = DISSOLVE_MS,
+    long_dissolve_ms: int = LONG_DISSOLVE_MS,
     text_windows: TextWindows | None = None,
 ) -> SitePlan:
     """What the render would draw of the 3D effects `clips` carry (the renderer's own decision,
@@ -304,7 +308,12 @@ def site_plan(
         return place_logo(site, starts[site.clip], text_windows or (), rows, fps)
 
     return plan_threejs_sites(
-        plan, assets, fps, dissolve_ms, None if text_windows is None else logo_clear
+        plan,
+        assets,
+        fps,
+        dissolve_ms,
+        None if text_windows is None else logo_clear,
+        long_dissolve_ms,
     )
 
 
@@ -316,6 +325,7 @@ def refusal(  # noqa: PLR0911, PLR0913
     *,
     fps: int = FPS,
     dissolve_ms: int = DISSOLVE_MS,
+    long_dissolve_ms: int = LONG_DISSOLVE_MS,
     text_windows: TextWindows | None = None,
 ) -> str | None:
     """Why `effect` may not be proposed for clip `index`, None when it may. The text is for logs
@@ -326,6 +336,8 @@ def refusal(  # noqa: PLR0911, PLR0913
     kind = kind_of(effect)
     if kind is None:
         return "not an approved effect"
+    if effect not in EFFECTS:
+        return "not proposed any more (steam is turned off)"
     if isinstance(index, bool) or not 0 <= index < len(clips):
         return "no such clip"
     clip = clips[index]
@@ -341,9 +353,23 @@ def refusal(  # noqa: PLR0911, PLR0913
         )
     if studio is not None:
         return studio
-    before = site_plan(clips, facts, fps=fps, dissolve_ms=dissolve_ms, text_windows=text_windows)
+    before = site_plan(
+        clips,
+        facts,
+        fps=fps,
+        dissolve_ms=dissolve_ms,
+        long_dissolve_ms=long_dissolve_ms,
+        text_windows=text_windows,
+    )
     proposal = apply_suggestion(clips, Suggestion3d(index, effect, ""))
-    after = site_plan(proposal, facts, fps=fps, dissolve_ms=dissolve_ms, text_windows=text_windows)
+    after = site_plan(
+        proposal,
+        facts,
+        fps=fps,
+        dissolve_ms=dissolve_ms,
+        long_dissolve_ms=long_dissolve_ms,
+        text_windows=text_windows,
+    )
     already = {(item.clip, item.effect) for item in before.skipped}
     ours = [item for item in after.skipped if (item.clip, item.effect) == (index, effect)]
     pushed = [item for item in after.skipped if (item.clip, item.effect) not in already]
@@ -405,6 +431,7 @@ def filter_answer(
     *,
     fps: int = FPS,
     dissolve_ms: int = DISSOLVE_MS,
+    long_dissolve_ms: int = LONG_DISSOLVE_MS,
     text_windows: TextWindows | None = None,
 ) -> list[Suggestion3d]:
     """The proposals of the AI's answer that may stand, in its order, at most MAX_SUGGESTIONS.
@@ -435,6 +462,7 @@ def filter_answer(
                 facts,
                 fps=fps,
                 dissolve_ms=dissolve_ms,
+                long_dissolve_ms=long_dissolve_ms,
                 text_windows=text_windows,
             )
             is not None
@@ -480,6 +508,7 @@ def build_request(
     *,
     fps: int = FPS,
     dissolve_ms: int = DISSOLVE_MS,
+    long_dissolve_ms: int = LONG_DISSOLVE_MS,
     text_windows: TextWindows | None = None,
 ) -> AiRequest | None:
     """The request of this call, None when no clip has an effect that can be drawn (then the AI is
@@ -490,7 +519,14 @@ def build_request(
             e
             for e in EFFECTS
             if refusal(
-                e, index, clips, facts, fps=fps, dissolve_ms=dissolve_ms, text_windows=text_windows
+                e,
+                index,
+                clips,
+                facts,
+                fps=fps,
+                dissolve_ms=dissolve_ms,
+                long_dissolve_ms=long_dissolve_ms,
+                text_windows=text_windows,
             )
             is None
         ]
@@ -523,16 +559,28 @@ def suggest_3d(
     *,
     fps: int = FPS,
     dissolve_ms: int = DISSOLVE_MS,
+    long_dissolve_ms: int = LONG_DISSOLVE_MS,
     text_windows: TextWindows | None = None,
 ) -> list[Suggestion3d]:
     """Ask `provider` once (not at all when nothing fits) and return the proposals that may
     stand. Provider errors are the caller's (ai/base.py)."""
     request = build_request(
-        clips, facts, fps=fps, dissolve_ms=dissolve_ms, text_windows=text_windows
+        clips,
+        facts,
+        fps=fps,
+        dissolve_ms=dissolve_ms,
+        long_dissolve_ms=long_dissolve_ms,
+        text_windows=text_windows,
     )
     if request is None:
         return []
     result = provider.complete_json(request)
     return filter_answer(
-        result.data, clips, facts, fps=fps, dissolve_ms=dissolve_ms, text_windows=text_windows
+        result.data,
+        clips,
+        facts,
+        fps=fps,
+        dissolve_ms=dissolve_ms,
+        long_dissolve_ms=long_dissolve_ms,
+        text_windows=text_windows,
     )

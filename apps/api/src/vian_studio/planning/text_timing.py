@@ -57,6 +57,7 @@ TIMING_CODES = (AFTER_TRANSITION, BEFORE_CUT, CUT_SHORT, OVERLAP_TRIMMED, OVERLA
 KEPT = "_kept"  # added to a code: the rule wanted to act and could not (a warning, no change)
 # What a run without settings uses: the studio's own defaults (config.Settings)
 DEFAULT_DISSOLVE_MS: int = Settings.model_fields["render_dissolve_ms"].default
+DEFAULT_LONG_DISSOLVE_MS: int = Settings.model_fields["render_long_dissolve_ms"].default
 DEFAULT_FPS: int = Settings.model_fields["render_fps"].default
 
 
@@ -99,7 +100,10 @@ def animated_scene_ids(session: Session, scene_ids: Iterable[str]) -> frozenset[
 
 
 def scene_joins(
-    clips: Sequence["VideoClip"], dissolve_ms: int = DEFAULT_DISSOLVE_MS, fps: int = DEFAULT_FPS
+    clips: Sequence["VideoClip"],
+    dissolve_ms: int = DEFAULT_DISSOLVE_MS,
+    fps: int = DEFAULT_FPS,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> list[_Join]:
     """The scene change after every clip but the last, as the renderer draws it. A 3D transition
     that has no room (or a clip that is not a one-picture one) is left out and the clip's own
@@ -114,7 +118,7 @@ def scene_joins(
         and clips[index + 1].layout == "single"
     }
     while True:
-        joins = transition_joins(clips, dissolve_ms, unknown, fps, wanted or None)
+        joins = transition_joins(clips, dissolve_ms, unknown, fps, wanted or None, long_dissolve_ms)
         failed = [i for i in wanted if joins[i].custom is not wanted[i]]
         if not failed:
             break
@@ -191,12 +195,13 @@ def retime_texts(  # noqa: PLR0913
     end_card: bool = False,
     dissolve_ms: int = DEFAULT_DISSOLVE_MS,
     fps: int = DEFAULT_FPS,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> tuple[list["TextOverlay"], list[str]]:
     """`texts` with the times fitted to the scene changes of `clips`, and the codes of what
     changed or could not (module docstring). Nothing to do: the same texts and []."""
     result = list(texts)
     fixes: list[str] = []
-    joins = scene_joins(clips, dissolve_ms, fps)
+    joins = scene_joins(clips, dissolve_ms, fps, long_dissolve_ms)
     total = sum(clip.duration_ms for clip in clips)
     ends = [join.at for join in joins[1:]] + [total]  # where the clip after each join ends
     cuts = [
@@ -347,6 +352,7 @@ def apply_text_timing(
     animated_scenes: Collection[str] = frozenset(),
     dissolve_ms: int = DEFAULT_DISSOLVE_MS,
     fps: int = DEFAULT_FPS,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> tuple["Timeline", list[str]]:
     """`timeline` with its texts fitted to the scene changes (`retime_texts`), and the codes.
     Nothing changes: the same timeline object."""
@@ -358,6 +364,7 @@ def apply_text_timing(
         end_card=timeline.end_card is True,
         dissolve_ms=dissolve_ms,
         fps=fps,
+        long_dissolve_ms=long_dissolve_ms,
     )
     if texts == list(timeline.tracks.text):
         return timeline, fixes

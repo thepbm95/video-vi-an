@@ -17,6 +17,7 @@ from tests.helpers.scenes import add_scene, add_source, make_factory, make_setti
 from tests.helpers.timelines import NEUTRAL_MENU_TERMS, verified_checker
 from tests.integration.planning.test_planning_flow import World, timeline_for
 from tests.unit.planning.test_prompt_budget import fixed_request
+from tests.unit.planning.test_storyboard_timeline import DEFAULT_PROMPT_SHA
 
 from vian_studio.domain.enums import (
     ConceptStatus,
@@ -250,7 +251,7 @@ def test_prompts_stay_byte_identical_without_animated_and_add_rule_with_animated
     plain_req = fixed_request()
     before_sha = _sha(render_timeline_prompt(plain_req))
     # fixed_request() has no animated scenes, so SHA matches DEFAULT_PROMPT_SHA.
-    assert before_sha == "c7c4ab68d84f19390bbdacddfdfa0c5e10264368ef30cfdb84c38a67e8e1b6fc"
+    assert before_sha == DEFAULT_PROMPT_SHA
 
     anim_scene = ShortlistScene("anim-1", "v-anim", 0, 3000, 0.9, animated_min_ms=2400)
     anim_req = ShortlistScene

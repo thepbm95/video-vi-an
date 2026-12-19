@@ -71,7 +71,7 @@ def custom(monkeypatch: pytest.MonkeyPatch) -> CustomTransition:
 
 
 def builder(**overrides: object) -> FilterGraphBuilder:
-    settings = Settings(_env_file=None, render_fps=FPS)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, render_fps=FPS, render_long_dissolve_ms=300)  # type: ignore[call-arg]
     return FilterGraphBuilder(settings.model_copy(update=overrides), TextLayouter(ApproxMeasure()))
 
 
@@ -145,7 +145,7 @@ def test_a_custom_kind_plans_its_own_overlap_instead_of_the_dissolve_length(
     assert short[3].duration_ms == 800
     assert clip_overlaps(short, 300)[2] == 400
     dissolve = with_kind(draft, "dissolve", 2).timeline.tracks.video
-    assert clip_overlaps(dissolve, 300) == [0, 0, 300, 0, 0, 0, 0]
+    assert clip_overlaps(dissolve, 300, None, 300) == [0, 0, 300, 0, 0, 0, 0]
 
 
 # ------------------------------------------------------------------ same length, same times
@@ -155,7 +155,11 @@ def test_a_custom_transition_keeps_the_length_and_times_of_an_xfade_with_the_sam
     draft, plain = draft_and_assets()
     assets = readable(plain)
     plan = build_plan(builder(), with_kind(draft, KIND, 2), assets)
-    xfade = build_plan(builder(render_dissolve_ms=500), with_kind(draft, "dissolve", 2), assets)
+    xfade = build_plan(
+        builder(render_dissolve_ms=500, render_long_dissolve_ms=500),
+        with_kind(draft, "dissolve", 2),
+        assets,
+    )
 
     assert plan.expected_duration_ms == xfade.expected_duration_ms == 28_000
     assert input_lengths(plan) == input_lengths(xfade)  # clip 2 reads 500 ms more, as with xfade

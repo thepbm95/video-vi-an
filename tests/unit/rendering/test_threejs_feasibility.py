@@ -158,9 +158,11 @@ def plan_clip(scene: str, ms: int, **fields: Any) -> PlanClip:
     return PlanClip(**{**base, **fields})
 
 
-def codes(clips: list[PlanClip], assets: PlanAssets, logo_clear: Any = None) -> set[str]:
+def codes(
+    clips: list[PlanClip], assets: PlanAssets, logo_clear: Any = None, *, steam_on: bool = True
+) -> set[str]:
     assets = replace(assets, clips={c.scene_id: Footage(None) for c in clips})
-    plan = plan_threejs_sites(clips, assets, FPS, DISSOLVE, logo_clear)
+    plan = plan_threejs_sites(clips, assets, FPS, DISSOLVE, logo_clear, steam_on=steam_on)
     return {item.why.code for item in plan.skipped}
 
 
@@ -184,6 +186,11 @@ def test_every_reason_the_render_has_is_listed_and_provoked() -> None:
         "no_room": codes([plan_clip("s0", 1267, transition_3d="swirl"), long[1]], PlanAssets()),
         "colour": codes(marked(0, transition_3d="curl"), PlanAssets(color_off={"s0": "not BT.709"}))
         | codes(marked(0, overlay_3d="logo3d"), PlanAssets(color_off={"s0": "not BT.709"})),
+        "steam_off": codes(
+            marked(0, overlay_3d="steam3"),
+            PlanAssets(scene_cues={"s0": SceneCues(steam_at=(0.5, 0.5))}),
+            steam_on=False,
+        ),
         "steam_lid": codes(
             marked(0, overlay_3d="steam3"),
             PlanAssets(
@@ -280,9 +287,9 @@ def test_the_633_ms_case_is_not_proposed_and_the_render_leaves_it_out() -> None:
     assert "633 ms of overlap left, it needs 700" in warnings[0]
 
 
-def test_an_anchor_the_9_16_crop_cuts_off_is_judged_on_the_shape_of_the_picture() -> None:
-    """A bowl on the far left of a 16:9 source is cut away by the render's crop: with the shape of
-    the picture known no steam is proposed there; unknown, it is taken as 9:16 as before."""
+def test_steam3_is_refused_whatever_the_shape_of_the_picture() -> None:
+    """Steam is dropped: a bowl on the far left of a 16:9 source (cut away by the
+    render's 9:16 crop) or anywhere else gets no steam3 proposal."""
     left_bowl = {
         "boxes": [{"label": "bowl", "box": [0.02, 0.4, 0.18, 0.9], "score": 0.9, "steam_ok": True}]
     }
@@ -295,12 +302,9 @@ def test_an_anchor_the_9_16_crop_cuts_off_is_judged_on_the_shape_of_the_picture(
         }
         for i in range(4)
     ]
-    wide = {"scene-1": SceneFacts(regions=left_bowl, frame=(1920, 1080))}
-    tall = {"scene-1": SceneFacts(regions=left_bowl, frame=(1080, 1920))}
-    unknown = {"scene-1": SceneFacts(regions=left_bowl)}
-    assert refusal("steam3", 1, clips, wide) is not None
-    assert refusal("steam3", 1, clips, tall) is None
-    assert refusal("steam3", 1, clips, unknown) is None
+    for frame in ((1920, 1080), (1080, 1920), None):
+        known = {"scene-1": SceneFacts(regions=left_bowl, frame=frame)}
+        assert refusal("steam3", 1, clips, known) is not None
 
 
 def test_a_logo_is_placed_among_the_texts_as_the_render_places_it() -> None:

@@ -68,7 +68,7 @@ def test_off_the_format_rules_and_the_qc_prompt_are_unchanged() -> None:
 
 
 def test_off_the_version_is_the_plain_one() -> None:
-    assert TIMELINE_PROMPT_VERSION == "timeline-v19"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v20"
     assert "+" not in TIMELINE_PROMPT_VERSION
 
 

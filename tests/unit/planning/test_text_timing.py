@@ -1,6 +1,7 @@
 """Text times against the scene changes (K2fix-textedge): a text does not come up inside a change
 and does not run over the cut into an animated scene."""
 
+from functools import partial
 from typing import Any
 
 import pytest
@@ -22,6 +23,11 @@ from vian_studio.planning.text_timing import (
 from vian_studio.planning.timeline_edit import fix_message
 
 DISSOLVE = 300
+# These tests pin the mechanics of a 300 ms overlap (what a dissolve was): the long dissolve has
+# its own tests (tests/unit/rendering/test_long_dissolve.py).
+retime_texts = partial(retime_texts, long_dissolve_ms=DISSOLVE)
+scene_joins = partial(scene_joins, long_dissolve_ms=DISSOLVE)
+apply_house_rules = partial(apply_house_rules, long_dissolve_ms=DISSOLVE)
 TEN_WORDS = "một hai ba bốn năm sáu bảy tám chín mười"
 FOUR_WORDS = "Bạn chọn món nào"
 
@@ -328,7 +334,9 @@ def test_the_house_rules_read_the_dissolve_and_fps_they_are_given() -> None:
     timeline = base.model_copy(
         update={"tracks": base.tracks.model_copy(update={"video": video, "text": [overlay]})}
     )
-    fixed, _ = apply_house_rules(timeline, FORMATS["slow_closeup"], dissolve_ms=600, fps=25)
+    fixed, _ = apply_house_rules(
+        timeline, FORMATS["slow_closeup"], dissolve_ms=600, long_dissolve_ms=600, fps=25
+    )
     assert fixed.tracks.text[0].start_ms == tin[2] + 600 + TEXT_AFTER_MARGIN_MS
     default, _ = apply_house_rules(timeline, FORMATS["slow_closeup"])
     assert default.tracks.text[0].start_ms == tin[2] + DISSOLVE + TEXT_AFTER_MARGIN_MS

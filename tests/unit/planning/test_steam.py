@@ -1,6 +1,8 @@
-"""Steam ("Khói nóng"): hot vapour over a dish. The planner may ask for it (`VideoClip.steam`, a
-boolean); steam that may not stay is removed by the house rules, never rejected. A timeline without
-it stores, prompts and renders exactly as before."""
+"""Steam ("Khói nóng"): hot vapour over a dish (`VideoClip.steam`, a boolean).
+
+Steam was dropped: no format offers it, the prompt does not mention it, and a
+draft that still carries it has it removed by the house rules (`steam_not_in_format`), never
+rejected. The rules themselves are kept and tested on a copy of a format that offers steam."""
 
 from dataclasses import replace
 from typing import Any
@@ -12,17 +14,24 @@ from tests.unit.planning.test_house_rules import (
     SCENES,
     panels,
     revalidated,
-    run,
     story,
     tune,
 )
 
 from vian_studio.planning.effects import MAX_STEAMS, STEAM_MIN_CLIP_MS, apply_house_rules
 from vian_studio.planning.formats import FORMATS
-from vian_studio.planning.prompts import STEAM_TEXT, effects_text
+from vian_studio.planning.prompts import EFFECT_RULES, STEAM_TEXT, effects_text
 from vian_studio.planning.schemas import Timeline, TimelineDraft, json_schema_for
 
-STEAM_FORMATS = {"story", "top3", "slow_closeup", "kitchen", "guest_pov"}
+STEAM_FORMATS: set[str] = set()  # steam was dropped
+# the rules are kept: tested on a format that (unlike every real one) offers steam
+STEAM_STORY = replace(FORMATS["story"], steam=True)
+
+
+def run(draft: TimelineDraft, video_format: str) -> tuple[Timeline, list[str]]:
+    timeline, fixes = apply_house_rules(draft.timeline, STEAM_STORY)
+    revalidated(draft, timeline, video_format)  # the fixed answer still passes the schema
+    return timeline, fixes
 
 
 def steams(timeline: Timeline) -> list[bool]:
@@ -49,14 +58,22 @@ def test_steam_round_trips_and_an_old_timeline_dump_is_unchanged() -> None:
     assert revalidated(plain, plain.timeline, "story").timeline == plain.timeline
 
 
-def test_the_planner_sees_the_steam_field() -> None:
-    assert "steam" in str(json_schema_for(TimelineDraft))
+def test_the_planner_no_longer_sees_the_steam_field() -> None:
+    assert "steam" not in str(json_schema_for(TimelineDraft))
 
 
 # ---------------------------------------------------------------- the allow-list
-def test_steam_is_offered_for_the_five_formats_with_a_dish_and_not_for_the_space() -> None:
-    assert {key for key, fmt in FORMATS.items() if fmt.steam} == STEAM_FORMATS
-    assert not FORMATS["space"].steam and not FORMATS["fast_montage"].steam
+def test_no_format_offers_steam_any_more() -> None:
+    assert {key for key, fmt in FORMATS.items() if fmt.steam} == STEAM_FORMATS == set()
+
+
+@pytest.mark.parametrize("key", sorted(FORMATS))
+def test_a_draft_with_steam_loses_it_with_a_fix_in_every_format(key: str) -> None:
+    """An old draft: steam is taken off by the house rules, told in the fix codes, no error."""
+    draft = story(tune(FIRST_MOVES, hot(1), hot(3)))
+    timeline, fixes = apply_house_rules(draft.timeline, FORMATS[key])
+    assert fixes == ["steam_not_in_format:clip_1", "steam_not_in_format:clip_3"]
+    assert not any(steams(timeline))
 
 
 def test_steam_in_a_format_that_does_not_offer_it_is_not_a_schema_error() -> None:
@@ -115,7 +132,7 @@ def test_a_clip_under_the_minimum_loses_its_steam() -> None:
     clips[1] = clips[1].model_copy(update={"source_out_ms": clips[1].source_in_ms + 1_400})
     tracks = draft.timeline.tracks.model_copy(update={"video": clips})
     timeline, fixes = apply_house_rules(
-        draft.timeline.model_copy(update={"tracks": tracks}), FORMATS["story"]
+        draft.timeline.model_copy(update={"tracks": tracks}), STEAM_STORY
     )
     assert "steam_too_short:clip_1" in fixes
     assert not steams(timeline)[1]
@@ -139,7 +156,7 @@ def test_a_stripped_steam_uses_no_slot() -> None:
 def test_running_the_rules_twice_gives_the_same_timeline() -> None:
     draft = story(tune(FIRST_MOVES, hot(1), hot(3), hot(5)))
     once, first = run(draft, "story")
-    twice, second = apply_house_rules(once, FORMATS["story"])
+    twice, second = apply_house_rules(once, STEAM_STORY)
     assert first and second == [] and twice is once
 
 
@@ -148,6 +165,12 @@ def test_running_the_rules_twice_gives_the_same_timeline() -> None:
 def test_the_prompt_offers_steam_exactly_where_the_format_does(key: str) -> None:
     text = effects_text(FORMATS[key])
     assert (STEAM_TEXT in text) is (key in STEAM_FORMATS)
+    assert "steam" not in text.lower()
+    assert STEAM_TEXT in effects_text(STEAM_STORY)  # the line is kept for a format that offers it
+
+
+def test_the_rules_do_not_suggest_steam() -> None:
+    assert "steam" not in EFFECT_RULES.lower()
 
 
 def test_the_steam_line_is_short_and_has_no_forbidden_word() -> None:

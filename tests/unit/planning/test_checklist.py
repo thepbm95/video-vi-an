@@ -45,7 +45,7 @@ def test_the_planner_is_never_shown_the_tick() -> None:
     schema = json_schema_for(TimelineDraft)
     clip = schema["properties"]["timeline"]["properties"]["tracks"]["properties"]["video"]["items"]
     assert "tick" not in clip["properties"] and "numeral" not in clip["properties"]
-    assert "steam" in clip["properties"]
+    assert "steam" not in clip["properties"]  # steam was dropped
 
 
 def test_a_tick_round_trips_through_the_stored_dump() -> None:

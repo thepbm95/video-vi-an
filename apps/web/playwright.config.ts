@@ -17,8 +17,7 @@ export default defineConfig({
     command: `pnpm dev -p ${port}`,
     url: baseURL,
     reuseExistingServer: true,
-    // Cờ Khói nóng bật để chụp phần "Vung mở ở giây nào?" (U-polish vòng 3); không ảnh hưởng màn khác vì máy chủ giả không báo cảnh nào có nồi.
-    env: { NEXT_PUBLIC_STEAM_LID: "1" },
+    // Khói nóng đã bị bỏ: không bật NEXT_PUBLIC_STEAM_LID (mặc định tắt), phần "Vung mở ở giây nào?" không hiện.
     timeout: 60000,
   },
 });

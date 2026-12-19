@@ -894,6 +894,30 @@ FILTER_GRAPH_FILE_MIN_CHARS = 16_000
 FILTER_GRAPH_FILE = "graph.txt"
 
 
+# `Settings.render_long_dissolve_ms`: the default the helpers use when they are not given it
+DEFAULT_LONG_DISSOLVE_MS: int = Settings.model_fields["render_long_dissolve_ms"].default
+LONG_DISSOLVE = "dissolve"  # the one xfade kind that is drawn long
+LONG_DISSOLVE_SHARE = 3  # at most 1/3 of the shorter clip
+
+
+def xfade_cap_ms(
+    transition: str,
+    dissolve_ms: int,
+    long_dissolve_ms: int,
+    a_ms: int,
+    b_ms: int,
+) -> int:
+    """The cap on the overlap of an xfade `transition` between clips of `a_ms` and `b_ms`
+    (`planned_overlap_ms` then halves it for either clip). Every kind but `dissolve`:
+    `dissolve_ms`. A dissolve: `long_dissolve_ms`, at most a third of the shorter clip; when
+    that leaves less than `dissolve_ms` (or `long_dissolve_ms` itself, if smaller), the ordinary
+    `dissolve_ms`, as before the long dissolve."""
+    if transition != LONG_DISSOLVE:
+        return dissolve_ms
+    cap = min(long_dissolve_ms, min(a_ms, b_ms) // LONG_DISSOLVE_SHARE)
+    return cap if cap >= min(dissolve_ms, long_dissolve_ms) else dissolve_ms
+
+
 @dataclass(frozen=True)
 class TransitionJoin:
     """How a clip is joined to the NEXT one: `overlap_ms` 0 is a hard cut; else the xfade
@@ -1581,9 +1605,11 @@ def clip_overlaps(
     clips: Sequence[JoinClip],
     dissolve_ms: int,
     overrides: Mapping[int, CustomTransition] | None = None,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> list[int]:
     """PLANNED overlap of each clip with the NEXT one in ms (0 for a cut); the last clip has
-    none: `dissolve_ms` for an xfade, the kind's `overlap_ms` for a custom transition, at most
+    none: `dissolve_ms` for an xfade (a `dissolve`: `long_dissolve_ms`, at most a third of the
+    shorter clip: `xfade_cap_ms`), the kind's `overlap_ms` for a custom transition, at most
     half of either clip. What is rendered may be shorter: `effective_overlaps`. `overrides`
     (clip -> transition, the 3D ones) replace the clip's own `transition_out`."""
     result: list[int] = []
@@ -1592,8 +1618,18 @@ def clip_overlaps(
         if overrides is not None and index in overrides:
             custom = overrides[index]
         if custom is not None or clip.transition_out in XFADE_TRANSITIONS:
-            cap = dissolve_ms if custom is None else custom.overlap_ms
             nxt = clips[index + 1]
+            cap = (
+                xfade_cap_ms(
+                    clip.transition_out,
+                    dissolve_ms,
+                    long_dissolve_ms,
+                    clip.duration_ms,
+                    nxt.duration_ms,
+                )
+                if custom is None
+                else custom.overlap_ms
+            )
             result.append(planned_overlap_ms(cap, clip.duration_ms, nxt.duration_ms))
         else:
             result.append(0)
@@ -1607,17 +1643,20 @@ def transition_joins(
     assets: Mapping[str, ReadAsset],
     fps: int,
     overrides: Mapping[int, CustomTransition] | None = None,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> list[TransitionJoin]:
     """How each clip is RENDERED into the next one (`effective_overlaps` are their overlaps).
     `overrides` (clip -> custom transition: a 3D one) are drawn instead of `transition_out`.
 
+    A `dissolve` is planned long (`xfade_cap_ms`: about 1 s, at most a third of the shorter clip),
+    every other xfade at `dissolve_ms`; the clips still start at their planned times.
     An xfade: its planned overlap (`clip_overlaps`) at most the footage its scene has left after
     source_out (`shortened_overlap`). A custom transition: the same with its own cap, drawn as
     itself only when that leaves at least its `min_overlap_ms` and both clips have room: A's slot
     keeps a frame clear of the transition into it (N + S of a custom one before, N of an xfade)
     and of its lead-in L, B's slot one past N + S. Otherwise its `fallback_xfade` with the ordinary
     overlap (never longer than the planned one), or a hard cut, and a warning."""
-    planned = clip_overlaps(clips, dissolve_ms, overrides)
+    planned = clip_overlaps(clips, dissolve_ms, overrides, long_dissolve_ms)
     result: list[TransitionJoin] = []
     head = 0  # frames at the start of this clip's slot the transition into it takes
     for index, (clip, overlap) in enumerate(zip(clips, planned, strict=True)):
@@ -1690,6 +1729,7 @@ def effective_overlaps(
     dissolve_ms: int,
     assets: Mapping[str, ClipAsset],
     fps: int = 30,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> list[int]:
     """The overlap each clip is RENDERED with: the planned one (`clip_overlaps`), at most the
     footage its scene has left after source_out, so the outgoing clip never holds a frame:
@@ -1698,7 +1738,8 @@ def effective_overlaps(
     - unknown (`readable_until_ms` None): the planned overlap, its missing part held as before.
     A custom transition that cannot be drawn has its fallback's overlap (`transition_joins`).
     The planned timing never moves: only the outgoing clip is extended by less."""
-    return [join.overlap_ms for join in transition_joins(clips, dissolve_ms, assets, fps)]
+    joins = transition_joins(clips, dissolve_ms, assets, fps, None, long_dissolve_ms)
+    return [join.overlap_ms for join in joins]
 
 
 @dataclass(frozen=True)
@@ -1795,6 +1836,7 @@ def place_panel_labels(
     overlaps: Sequence[int] | None = None,
     *,
     looks: bool = False,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> tuple[PanelLabel, ...]:
     """Every panel label of `timeline` and where it goes: the top of its panel, else the bottom
     of its panel (inside the panel and the safe zone), whichever is first clear of every text
@@ -1809,7 +1851,7 @@ def place_panel_labels(
     clips = timeline.tracks.video
     overlays = _text_windows(timeline, layouter, looks)
     if overlaps is None:
-        overlaps = clip_overlaps(clips, dissolve_ms)
+        overlaps = clip_overlaps(clips, dissolve_ms, None, long_dissolve_ms)
     placed: list[PanelLabel] = []
     start = 0
     for index, (clip, overlap) in enumerate(zip(clips, overlaps, strict=True)):
@@ -1860,6 +1902,7 @@ def place_pips(
     overlaps: Sequence[int] | None = None,
     *,
     looks: bool = False,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> tuple[PipPlacement, ...]:
     """The corner of every `pip` clip's inset: top-right, else top-left, bottom-right,
     bottom-left, whichever is first clear of every text overlay box on screen while the clip is
@@ -1872,7 +1915,7 @@ def place_pips(
         return ()
     overlays = _text_windows(timeline, layouter, looks)
     if overlaps is None:
-        overlaps = clip_overlaps(clips, dissolve_ms)
+        overlaps = clip_overlaps(clips, dissolve_ms, None, long_dissolve_ms)
     placed: list[PipPlacement] = []
     start = 0
     for index, (clip, overlap) in enumerate(zip(clips, overlaps, strict=True)):
@@ -1926,6 +1969,7 @@ def place_polaroids(
     overlaps: Sequence[int] | None = None,
     *,
     looks: bool = False,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> tuple[PolaroidPlacement, ...]:
     """The cards of every `polaroid` clip laid out clear of the text overlay boxes on screen
     while the clip is (same boxes and time window as `place_pips`; `overlaps` are the rendered
@@ -1938,7 +1982,7 @@ def place_polaroids(
         return ()
     overlays = _text_windows(timeline, layouter, looks)
     if overlaps is None:
-        overlaps = clip_overlaps(clips, dissolve_ms)
+        overlaps = clip_overlaps(clips, dissolve_ms, None, long_dissolve_ms)
     placed: list[PolaroidPlacement] = []
     start = 0
     for index, (clip, overlap) in enumerate(zip(clips, overlaps, strict=True)):
@@ -2033,6 +2077,8 @@ def plan_threejs_sites(  # noqa: PLR0912, PLR0914
     fps: int,
     dissolve_ms: int,
     logo_clear: Callable[[Site], Site | str] | None = None,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
+    steam_on: bool = True,
 ) -> SitePlan:
     """THE decision which 3D transitions and overlays of `clips` the renderer draws (K2fix-2e):
     `FilterGraphBuilder.threejs_sites` and the 3D suggestions (planning/suggest_3d.py) both call
@@ -2058,7 +2104,7 @@ def plan_threejs_sites(  # noqa: PLR0912, PLR0914
             continue
         wanted[index] = THREEJS_TRANSITIONS[effect]
     while True:  # a transition without room is left out; the others are planned again
-        joins = transition_joins(clips, dissolve_ms, assets.clips, fps, wanted)
+        joins = transition_joins(clips, dissolve_ms, assets.clips, fps, wanted, long_dissolve_ms)
         failed = [i for i in wanted if joins[i].custom is not wanted[i]]
         if not failed:
             break
@@ -2108,6 +2154,7 @@ def plan_threejs_sites(  # noqa: PLR0912, PLR0914
                 duration_ms=clip.duration_ms,
                 needs_lid_time=clip.scene_id in assets.lid_time_scenes,
                 moving=camera_moves(assets.steam_motion, index),
+                off=not steam_on,
             )
             if from_ms is not None:  # steam only after the moment the lid comes off
                 lo = max(lo, frames_at(from_ms, fps))
@@ -2219,12 +2266,16 @@ class FilterGraphBuilder:
                 *((tag.on_ms, tag.on_ms + tag.life_ms, _glass_reach(tag)) for tag in glass_tags),
             ],  # the stickers keep clear of the checklist and of the tags
         )
-        steams = self._place_steam(
-            clips,
-            warnings,
-            assets.lid_time_scenes,
-            assets.steam_focus if self.settings.render_region_focus else None,
-            assets.steam_motion,
+        steams = (
+            self._place_steam(
+                clips,
+                warnings,
+                assets.lid_time_scenes,
+                assets.steam_focus if self.settings.render_region_focus else None,
+                assets.steam_motion,
+            )
+            if self.settings.render_steam
+            else self._steam_off(clips, warnings)
         )
         annotations: list[AnnotationPlan] = []
         if self.settings.render_text_looks and assets.font is not None:  # hand-drawn rings, arrows
@@ -2631,6 +2682,8 @@ class FilterGraphBuilder:
             fps,
             self.settings.render_dissolve_ms,
             lambda site: self._logo_clear_of_text(draft, assets, site, tin[site.clip], fps),
+            self.settings.render_long_dissolve_ms,
+            self.settings.render_steam,
         )
         for message in plan.warnings:
             logger.warning(message)
@@ -2664,7 +2717,14 @@ class FilterGraphBuilder:
         clips = list(draft.timeline.tracks.video)
         glow = self._bloom_strengths(clips, assets, [])  # warned about by the render itself
         wanted = {s.clip: THREEJS_TRANSITIONS[s.effect] for s in sites if s.kind == "transition"}
-        joins = transition_joins(clips, self.settings.render_dissolve_ms, assets.clips, fps, wanted)
+        joins = transition_joins(
+            clips,
+            self.settings.render_dissolve_ms,
+            assets.clips,
+            fps,
+            wanted,
+            self.settings.render_long_dissolve_ms,
+        )
         lengths = [c.duration_ms + j.overlap_ms for c, j in zip(clips, joins, strict=True)]
         windows = [
             _read_window(c.source_in_ms, c.duration_ms, j.overlap_ms, assets.clips[c.scene_id])
@@ -2834,7 +2894,12 @@ class FilterGraphBuilder:
         while True:
             overrides = {i: THREEJS_TRANSITIONS[layer.site.effect] for i, layer in drawn.items()}
             joins = transition_joins(
-                clips, self.settings.render_dissolve_ms, assets.clips, fps, overrides or None
+                clips,
+                self.settings.render_dissolve_ms,
+                assets.clips,
+                fps,
+                overrides or None,
+                self.settings.render_long_dissolve_ms,
             )
             stale = [
                 i
@@ -2883,6 +2948,7 @@ class FilterGraphBuilder:
             self.settings.render_dissolve_ms,
             overlaps,
             looks=self.settings.render_text_looks,
+            long_dissolve_ms=self.settings.render_long_dissolve_ms,
         )
         for label in labels:
             if label.layout is None:
@@ -2906,6 +2972,7 @@ class FilterGraphBuilder:
             self.settings.render_dissolve_ms,
             overlaps,
             looks=self.settings.render_text_looks,
+            long_dissolve_ms=self.settings.render_long_dissolve_ms,
         )
         for pip in placed:
             if pip.over_text:
@@ -2929,6 +2996,7 @@ class FilterGraphBuilder:
             self.settings.render_dissolve_ms,
             overlaps,
             looks=self.settings.render_text_looks,
+            long_dissolve_ms=self.settings.render_long_dissolve_ms,
         )
         for polaroid in placed:
             if polaroid.over_text:
@@ -3720,6 +3788,18 @@ class FilterGraphBuilder:
             placed.append(plan)
             blockers.append((plan.on_ms, plan.on_ms + plan.life_ms, _glass_reach(plan)))
         return placed
+
+    @staticmethod
+    def _steam_off(clips: Sequence[VideoClip], warnings: list[str]) -> list[SteamPlan]:
+        """Steam is turned off (`Settings.render_steam`, dropped): a
+        draft that still carries `steam` is rendered without it, with one `steam_skipped` warning
+        per clip, never an error (the editor's house rules drop it with `steam_not_in_format`)."""
+        for index, clip in enumerate(clips):
+            if clip.steam:
+                message = f"steam_skipped: clip {index} steam is turned off"
+                logger.warning(message)
+                warnings.append(message)
+        return []
 
     @staticmethod
     def _place_steam(

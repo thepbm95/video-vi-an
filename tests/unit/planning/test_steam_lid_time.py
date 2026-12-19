@@ -8,13 +8,12 @@ and renders as before."""
 from typing import Any
 
 import pytest
-from tests.unit.planning.test_house_rules import FIRST_MOVES, run, story, tune
-from tests.unit.planning.test_steam import hot, steams
+from tests.unit.planning.test_house_rules import FIRST_MOVES, story, tune
+from tests.unit.planning.test_steam import STEAM_STORY, hot, run, steams
 
 from vian_studio.intelligence.regions import needs_lid_time
 from vian_studio.planning.display_text import is_display_safe
 from vian_studio.planning.effects import STEAM_MIN_AFTER_OPEN_MS, apply_house_rules
-from vian_studio.planning.formats import FORMATS
 from vian_studio.planning.schemas import TimelineDraft, json_schema_for
 from vian_studio.planning.timeline_edit import fix_message
 
@@ -80,18 +79,14 @@ def lid_scene(draft: TimelineDraft, index: int) -> frozenset[str]:
 
 def test_steam_on_a_pot_scene_without_a_moment_is_removed_and_uses_no_slot() -> None:
     draft = story(tune(FIRST_MOVES, hot(1), hot(3), hot(5)))
-    timeline, fixes = apply_house_rules(
-        draft.timeline, FORMATS["story"], lid_scenes=lid_scene(draft, 1)
-    )
+    timeline, fixes = apply_house_rules(draft.timeline, STEAM_STORY, lid_scenes=lid_scene(draft, 1))
     assert fixes == ["steam_needs_lid_time:clip_1"]
     assert steams(timeline) == [False, False, False, True, False, True, False]
 
 
 def test_a_lid_moment_keeps_the_steam_on_a_pot_scene() -> None:
     draft = story(tune(FIRST_MOVES, (1, {"steam": True, "steam_open_ms": 1_000})))
-    timeline, fixes = apply_house_rules(
-        draft.timeline, FORMATS["story"], lid_scenes=lid_scene(draft, 1)
-    )
+    timeline, fixes = apply_house_rules(draft.timeline, STEAM_STORY, lid_scenes=lid_scene(draft, 1))
     assert fixes == [] and timeline is draft.timeline
 
 
@@ -100,7 +95,7 @@ def test_a_scene_without_the_pot_rule_keeps_its_steam_as_before() -> None:
     timeline, fixes = run(draft, "story")
     assert fixes == [] and timeline is draft.timeline
     other, fixes = apply_house_rules(
-        draft.timeline, FORMATS["story"], lid_scenes=frozenset({"some-other-scene"})
+        draft.timeline, STEAM_STORY, lid_scenes=frozenset({"some-other-scene"})
     )
     assert fixes == [] and other is draft.timeline
 
@@ -119,10 +114,8 @@ def test_a_lid_moment_too_close_to_the_end_removes_the_steam() -> None:
 
 def test_the_rule_is_idempotent() -> None:
     draft = story(tune(FIRST_MOVES, hot(1)))
-    once, first = apply_house_rules(
-        draft.timeline, FORMATS["story"], lid_scenes=lid_scene(draft, 1)
-    )
-    twice, second = apply_house_rules(once, FORMATS["story"], lid_scenes=lid_scene(draft, 1))
+    once, first = apply_house_rules(draft.timeline, STEAM_STORY, lid_scenes=lid_scene(draft, 1))
+    twice, second = apply_house_rules(once, STEAM_STORY, lid_scenes=lid_scene(draft, 1))
     assert first and second == [] and twice is once
 
 

@@ -63,8 +63,11 @@ from vian_studio.planning.storyboard_follow import (
 # Re-pinned 2026-12-16 (cut-and-join T3a): the one sentence about the pictures now says each is a
 # 2x2 strip of 4 moments. Re-pinned 2026-12-17 (T3b, timeline-v19): the `nhip` rule line, the
 # shorter picture sentence and default-values line; the version was bumped with it.
-DEFAULT_PROMPT_SHA = "c7c4ab68d84f19390bbdacddfdfa0c5e10264368ef30cfdb84c38a67e8e1b6fc"
-COMPACT_PROMPT_SHA = "9cf44b4ddf39d619a6ef7ebd503088887012bf8ba3b66a55cc54248ab3911e14"
+# Re-pinned (long dissolve, timeline-v20): the transition rule line says when a dissolve
+# (now about 1 s) fits, and a few redundant words were cut to stay in the budget. Re-pinned again
+# (steam dropped): the steam field leaves the planner's schema and the rules.
+DEFAULT_PROMPT_SHA = "ae80334c182eae9c5638b95f419faf98e898c6fb7d0088cd3a6153d34c6d733d"
+COMPACT_PROMPT_SHA = "4e3bf23ecc8111319c83793a5d42484655150295f8bc3372855db48531e10581"
 
 
 def sha(text: str) -> str:
@@ -79,7 +82,7 @@ def test_a_prompt_without_a_storyboard_is_byte_for_byte_the_old_one() -> None:
 
 
 def test_the_prompt_version_was_bumped_with_the_nhip_rule() -> None:
-    assert TIMELINE_PROMPT_VERSION == "timeline-v19"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v20"
 
 
 # ---- a storyboard in the prompt -----------------------------------------------------------------

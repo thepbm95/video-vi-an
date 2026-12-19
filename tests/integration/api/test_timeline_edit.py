@@ -20,6 +20,8 @@ from vian_studio.planning.claim_review import claim_digest
 from vian_studio.planning.effects import SOFT_TRANSITIONS
 from vian_studio.planning.formats import FORMATS, Transition
 from vian_studio.planning.timeline_edit import TRANSITION_LABELS, fix_message
+from vian_studio.rendering.filtergraph import xfade_cap_ms
+from vian_studio.rendering.threejs.feasibility import planned_overlap_ms
 
 # The words the web hides from staff (apps/web/src/lib/labels.ts BANNED_WORDS), the ones a server
 # message could carry.
@@ -948,27 +950,41 @@ def test_a_change_that_changes_nothing_answers_with_no_event_ids(env: ApiEnv) ->
     assert res.json()["events"] == 0 and res.json()["event_ids"] == []
 
 
-def test_steam_over_a_pot_without_a_lid_moment_is_taken_off_and_told_in_words(env: ApiEnv) -> None:
-    draft = _seed(env)
-    scene_id = _stored(env, draft)["tracks"]["video"][2]["scene_id"]
-    pot = {"version": "v3", "keyframe": "k", "boxes": [
-        {"label": "pot", "box": [0, 0, 1, 1], "score": 0.7, "steam_ok": False}
-    ]}  # fmt: skip
+def _give_clip_steam(env: ApiEnv, draft: Draft, index: int) -> None:
+    """An old draft: the stored clip carries `steam` (no format offers it any more)."""
     with env.factory() as session:
-        scene = session.get(Scene, uuid.UUID(scene_id))
-        assert scene is not None
-        scene.regions = pot
+        row = session.get(Timeline, draft.timeline_id)
+        assert row is not None
+        data = dict(row.data)
+        tracks = dict(data["tracks"])
+        video = [dict(c) for c in tracks["video"]]
+        video[index]["steam"] = True
+        tracks["video"] = video
+        row.data = {**data, "tracks": tracks}
         session.commit()
-    on_pot = _edit(env, draft, [{"op": "set_effects", "clip_index": 2, "steam": True}])
-    assert on_pot.status_code == 200, on_pot.text
-    [fix] = [f for f in on_pot.json()["fixes"] if f["code"] == "steam_needs_lid_time"]
-    assert fix["clip_index"] == 2 and fix["message"].startswith("Hơi nóng ở cảnh 3 đã bỏ")
-    clean(fix["message"])
-    assert "steam" not in _stored(env, draft)["tracks"]["video"][2]
-    other = _edit(env, draft, [{"op": "set_effects", "clip_index": 1, "steam": True}])
-    assert other.status_code == 200, other.text  # a scene without a pot keeps its steam
-    assert not [f for f in other.json()["fixes"] if f["code"] == "steam_needs_lid_time"]
+
+
+def test_the_editor_no_longer_accepts_steam(env: ApiEnv) -> None:
+    """Steam was dropped: no format offers it, so setting it is refused."""
+    draft = _seed(env)
+    res = _edit(env, draft, [{"op": "set_effects", "clip_index": 1, "steam": True}])
+    assert res.status_code == 422, res.text
+    assert "effect_not_in_format" in res.text
+    assert "steam" not in _stored(env, draft)["tracks"]["video"][1]
+
+
+def test_steam_on_an_old_draft_is_taken_off_with_a_fix_when_it_is_next_edited(
+    env: ApiEnv,
+) -> None:
+    draft = _seed(env)
+    _give_clip_steam(env, draft, 1)
     assert _stored(env, draft)["tracks"]["video"][1]["steam"] is True
+    res = _edit(env, draft, [{"op": "set_effects", "clip_index": 0, "motion": "zoom_in"}])
+    assert res.status_code == 200, res.text
+    [fix] = [f for f in res.json()["fixes"] if f["code"] == "steam_not_in_format"]
+    assert fix["clip_index"] == 1
+    clean(fix["message"])
+    assert "steam" not in _stored(env, draft)["tracks"]["video"][1]
 
 
 # ------------------------------------------------------------------ text times after an edit
@@ -1319,16 +1335,25 @@ def test_a_transition_the_person_sets_gets_the_footage_it_overlaps_by_sliding_th
 ) -> None:
     draft = _seed(env)
     start, end = _clip_window(env, draft, 2)
-    # the scene has only 17 ms after the clip (less its 100 ms guard) but room before it
-    _scene_bounds(env, draft, 2, start - 1_000, end + 117)
+    # the scene has only 17 ms after the clip (less its 100 ms guard) but room before it (more than
+    # the long dissolve needs)
+    _scene_bounds(env, draft, 2, start - 2_000, end + 117)
     res = _edit(env, draft, [{"op": "set_transition", "clip_index": 2, "transition": "dissolve"}])
     assert res.status_code == 200, res.text
     clips = _stored(env, draft)["tracks"]["video"]
-    overlap = min(
-        env.settings.render_dissolve_ms,
-        (end - start) // 2,
-        (clips[3]["source_out_ms"] - clips[3]["source_in_ms"]) // 2,
+    next_ms = clips[3]["source_out_ms"] - clips[3]["source_in_ms"]
+    overlap = planned_overlap_ms(  # a dissolve: the long one, at most a third of the shorter clip
+        xfade_cap_ms(
+            "dissolve",
+            env.settings.render_dissolve_ms,
+            env.settings.render_long_dissolve_ms,
+            end - start,
+            next_ms,
+        ),
+        end - start,
+        next_ms,
     )
+    assert overlap > env.settings.render_dissolve_ms  # the long dissolve, not the old 300 ms
     assert _fix_codes(res.json()) == ["transition_footage_slid:clip_2"]
     assert clips[2]["transition_out"] == "dissolve"  # the person's choice, untouched
     # the transition reads up to the guard (100 ms) before the scene's end: end + 117 - 100

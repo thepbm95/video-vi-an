@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from vian_studio.planning.derive import timeline_answer_schema
-from vian_studio.planning.effects import MAX_GLASS_TAGS, MAX_STEAMS
+from vian_studio.planning.effects import MAX_GLASS_TAGS
 from vian_studio.planning.formats import FORMATS
 from vian_studio.planning.prompts import (
     EFFECT_RULES,
@@ -44,7 +44,6 @@ def _lines() -> dict[str, str]:
     lines = {name: TRANSITION_TEXT[name] for name in NEW_TRANSITIONS}
     lines |= {name: MOTION_TEXT[name] for name in NEW_MOTIONS}
     lines |= {name: LOOK_TEXT[name] for name in NEW_LOOKS}
-    lines["steam"] = STEAM_TEXT
     lines["glass_tag"] = GLASS_TAG_TEXT
     return lines
 
@@ -73,7 +72,7 @@ def test_the_finish_grade_and_the_checklist_are_not_in_the_prompt(key: str) -> N
 
 
 MOODS = {
-    "Êm, chậm, gợi thèm": ("light_leak", "warm_bloom", "rack_focus", "steam"),
+    "Êm, chậm, gợi thèm": ("light_leak", "warm_bloom", "rack_focus"),
     "Nhanh, vui, dồn dập": (
         "whip",
         "flash_hit",
@@ -96,7 +95,7 @@ def test_each_mood_names_the_new_effects_that_suit_it(mood: str) -> None:
 
 
 def test_every_new_effect_is_named_in_the_rules() -> None:
-    for name in (*NEW_TRANSITIONS, *NEW_MOTIONS, *NEW_LOOKS, "steam", "glass_tag"):
+    for name in (*NEW_TRANSITIONS, *NEW_MOTIONS, *NEW_LOOKS, "glass_tag"):
         assert name in EFFECT_RULES, name
 
 
@@ -105,13 +104,12 @@ def test_the_rules_say_the_new_transitions_are_strong_and_the_big_motions_are_bi
     assert "speed_ramp, boomerang, shutter" in EFFECT_RULES
 
 
-def test_glass_tag_is_offered_for_a_verified_dish_only_and_steam_with_a_limit() -> None:
+def test_glass_tag_is_offered_for_a_verified_dish_only_and_steam_is_not_offered() -> None:
     text = effects_text(FORMATS["story"])
     glass = next(ln for ln in text.split("\n") if GLASS_TAG_TEXT in ln)
-    steam = next(ln for ln in text.split("\n") if STEAM_TEXT in ln)
     assert "dish_name" in glass and "scene_text" in glass
     assert f"tối đa {MAX_GLASS_TAGS} clip" in glass
-    assert f"tối đa {MAX_STEAMS} clip" in steam
+    assert STEAM_TEXT not in text and "steam" not in (text + EFFECT_RULES).lower()
 
 
 def _clip_properties(schema: dict[str, Any]) -> dict[str, Any]:
@@ -142,10 +140,11 @@ def _clip_properties(schema: dict[str, Any]) -> dict[str, Any]:
     ],
     ids=["full", "hide_derived", "compact"],
 )
-def test_the_planner_schema_offers_steam_and_glass_tag_and_hides_the_code_only_fields(
+def test_the_planner_schema_offers_glass_tag_and_hides_steam_and_the_code_only_fields(
     schema: dict[str, Any],
 ) -> None:
     props = _clip_properties(schema)
-    assert props["steam"]["type"] == "boolean" and props["glass_tag"]["type"] == "boolean"
+    assert props["glass_tag"]["type"] == "boolean"
+    assert "steam" not in props and "steam_open_ms" not in props  # steam was dropped
     assert "sticker" in props
     assert "tick" not in props and "numeral" not in props

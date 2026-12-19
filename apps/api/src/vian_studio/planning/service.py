@@ -2262,6 +2262,7 @@ class PlanningService:
             keep_strong=kept_strong,
             animated_scenes=animated,
             dissolve_ms=self.settings.render_dissolve_ms,
+            long_dissolve_ms=self.settings.render_long_dissolve_ms,
             fps=self.settings.render_fps,
             scene_facts=cut_facts,  # windows out of the dark, transitions with footage (T4/T5/T6)
         )

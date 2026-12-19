@@ -175,6 +175,10 @@ Các màn giao diện mới của giai đoạn B bật sẵn. Riêng các bướ
    ```
    Clip nhập mới sau khi cập nhật được đo tự động, không cần chạy lại hai lệnh trên.
 
+5. **Cập nhật nhỏ: hoà tan dài, bỏ hiệu ứng hơi nóng/khói**:
+   Chuyển cảnh hoà tan (dissolve) giờ dài ~1 s (chồng tối đa 1/3 clip ngắn hơn trong hai clip; clip quá ngắn dùng chồng thường), AI chỉ đặt khi hai cảnh cùng tông. Hiệu ứng hơi nóng/khói (2D và 3D) đã bỏ: không còn đề xuất; bản nháp cũ còn hiệu ứng này vẫn dựng được, chỉ bỏ hiệu ứng và ghi cảnh báo. **Không cần migration**: tắt studio, cập nhật mã, mở lại.
+   Thêm tài liệu và công cụ phụ (không nằm trong quy trình dựng): `docs\so-hieu-ung.md` (sổ hiệu ứng: nên dùng khi nào, tránh khi nào, trần mỗi video), `vi-an\catalog\nguon-clip.xlsx` (catalog 227 clip nguồn: thông số, món, chất lượng, lời nói, tiếng nền), `tools\hieu-ung-thu\` (script thử hiệu ứng, thử nghiệm, chưa vào studio) và `tools\catalog\` (công cụ lập catalog kho clip ra Excel).
+
 ---
 
 ## 8. Sao lưu dữ liệu

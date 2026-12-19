@@ -50,7 +50,11 @@ TAGS = (
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     settings = Settings(  # type: ignore[call-arg]
-        _env_file=None, data_root=tmp_path / "data", render_fps=FPS, render_threejs=True
+        _env_file=None,
+        data_root=tmp_path / "data",
+        render_fps=FPS,
+        render_threejs=True,
+        render_steam=True,
     )
     if find_font(settings) is None:
         pytest.skip("no system font with Vietnamese support")

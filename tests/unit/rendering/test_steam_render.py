@@ -56,7 +56,9 @@ def draft_with(index: int = 3, **clip_fields: Any) -> TimelineDraft:
 
 
 def build(draft: TimelineDraft, quality: RenderQuality = RenderQuality.REVIEW) -> FfmpegPlan:
-    builder = FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    builder = FilterGraphBuilder(
+        Settings(_env_file=None, render_fps=30, render_steam=True), LAYOUTER
+    )
     assets = RenderAssets(clips={s: ClipAsset(SOURCE, True) for s in BOUNDS}, font=FONT)
     return builder.build(draft, assets, quality=quality, ffmpeg="ffmpeg", output=Path("out.mp4"))
 
@@ -312,3 +314,18 @@ def test_a_collage_clip_draws_no_steam_and_warns() -> None:
 def test_the_plan_still_has_the_planned_length() -> None:
     plain = build(make_effect_draft(BOUNDS, lambda raw: None, video_format="story"))
     assert build(draft_with()).expected_duration_ms == plain.expected_duration_ms
+
+
+# ------------------------------------------------------- steam is off by default
+def test_an_old_draft_with_steam_renders_without_it_and_says_so() -> None:
+    """Steam was dropped: with the default settings a draft that still carries steam is
+    rendered without any steam chain, with one warning per clip, never an error."""
+    draft = draft_with(3)
+    builder = FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    assert Settings(_env_file=None).render_steam is False
+    assets = RenderAssets(clips={s: ClipAsset(SOURCE, True) for s in BOUNDS}, font=FONT)
+    off = builder.build(draft, assets, ffmpeg="ffmpeg", output=Path("out.mp4"))
+    assert not re.search(r"st[a-z]*3[x]?\]", off.filter_graph)
+    assert off.warnings == ("steam_skipped: clip 3 steam is turned off",)
+    on = build(draft)  # render_steam=True: the drawing code is still there
+    assert re.search(r"st[a-z]*3[x]?\]", on.filter_graph) and on.warnings == ()

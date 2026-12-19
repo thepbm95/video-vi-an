@@ -126,7 +126,9 @@ class VideoFormat:
     end_card_default: bool = False  # `end_card` when the timeline leaves it null
     numerals: bool = False  # code-only "Số lớn" numerals (top3 only; effects.apply_numerals)
     stickers: bool = False  # emoji stickers may stay (effects._sticker_rules removes them else)
-    steam: bool = False  # hot vapour over a dish may stay (effects._steam_rules removes it else)
+    # Hot vapour over a dish may stay (effects._steam_rules removes it else). No format sets it: the
+    # steam was dropped (it always looked fake); the drawing code stays, unused.
+    steam: bool = False
     glass_tags: bool = False  # a glass tag with a verified dish name may stay (effects)
     checklist: bool = False  # code-only dish checklist (effects.apply_checklist)
 
@@ -158,7 +160,6 @@ FORMATS: dict[str, VideoFormat] = {
     for fmt in (
         VideoFormat(
             key="story",
-            steam=True,  # hot vapour may stay (effects._steam_rules)
             glass_tags=True,  # glass tag with a verified dish name (effects._glass_tag_rules)
             stickers=True,  # emoji stickers may stay (effects._sticker_rules)
             name="Kể chuyện món",
@@ -225,7 +226,6 @@ FORMATS: dict[str, VideoFormat] = {
         VideoFormat(
             key="top3",
             checklist=True,  # dish checklist (effects.apply_checklist)
-            steam=True,  # hot vapour may stay (effects._steam_rules)
             glass_tags=True,  # glass tag with a verified dish name (effects._glass_tag_rules)
             stickers=True,  # emoji stickers may stay (effects._sticker_rules)
             name="Top 3 món",
@@ -282,7 +282,6 @@ FORMATS: dict[str, VideoFormat] = {
         ),
         VideoFormat(
             key="slow_closeup",
-            steam=True,  # hot vapour may stay (effects._steam_rules)
             glass_tags=True,  # glass tag with a verified dish name (effects._glass_tag_rules)
             name="Cận cảnh chậm",
             description="Cận cảnh chậm từng chi tiết món ăn, ít chữ.",
@@ -320,7 +319,6 @@ FORMATS: dict[str, VideoFormat] = {
         ),
         VideoFormat(
             key="kitchen",
-            steam=True,  # hot vapour may stay (effects._steam_rules)
             glass_tags=True,  # glass tag with a verified dish name (effects._glass_tag_rules)
             stickers=True,  # emoji stickers may stay (effects._sticker_rules)
             name="Hậu trường bếp",
@@ -378,7 +376,6 @@ FORMATS: dict[str, VideoFormat] = {
         VideoFormat(
             key="guest_pov",
             checklist=True,  # dish checklist (effects.apply_checklist)
-            steam=True,  # hot vapour may stay (effects._steam_rules)
             glass_tags=True,  # glass tag with a verified dish name (effects._glass_tag_rules)
             stickers=True,  # emoji stickers may stay (effects._sticker_rules)
             name="Góc nhìn khách",

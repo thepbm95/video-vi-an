@@ -519,6 +519,7 @@ def apply_house_rules(
     lid_scenes: frozenset[str] = frozenset(),
     animated_scenes: frozenset[str] = frozenset(),
     dissolve_ms: int | None = None,
+    long_dissolve_ms: int | None = None,
     fps: int | None = None,
     scene_facts: "Mapping[str, SceneCutFacts] | None" = None,
     keep_transitions: frozenset[int] = frozenset(),
@@ -675,7 +676,11 @@ def apply_house_rules(
             shortened_timeline,
             trim_rules,
         )
-        from vian_studio.planning.text_timing import DEFAULT_DISSOLVE_MS, DEFAULT_FPS
+        from vian_studio.planning.text_timing import (
+            DEFAULT_DISSOLVE_MS,
+            DEFAULT_FPS,
+            DEFAULT_LONG_DISSOLVE_MS,
+        )
 
         before_cuts = list(clips)
         clips, cut_fixes = fix_cuts(
@@ -683,6 +688,9 @@ def apply_house_rules(
             scene_facts,
             transitions=fmt.transitions,
             dissolve_ms=DEFAULT_DISSOLVE_MS if dissolve_ms is None else dissolve_ms,
+            long_dissolve_ms=(
+                DEFAULT_LONG_DISSOLVE_MS if long_dissolve_ms is None else long_dissolve_ms
+            ),
             fps=DEFAULT_FPS if fps is None else fps,
             keep_transitions=keep_transitions,
             snapper=profile_snapper,  # T4-safe: segments + peaks of the cut profile, not good_out
@@ -704,7 +712,12 @@ def apply_house_rules(
     fixes += overlap_fixes + text_fixes
     # last: it reads the clips and the texts as the rules above leave them (imported here:
     # text_timing needs the renderer, which imports this module)
-    from vian_studio.planning.text_timing import DEFAULT_DISSOLVE_MS, DEFAULT_FPS, retime_texts
+    from vian_studio.planning.text_timing import (
+        DEFAULT_DISSOLVE_MS,
+        DEFAULT_FPS,
+        DEFAULT_LONG_DISSOLVE_MS,
+        retime_texts,
+    )
 
     texts, timing_fixes = retime_texts(
         clips,
@@ -713,6 +726,9 @@ def apply_house_rules(
         animated_scenes=animated_scenes,
         end_card=timeline.end_card is True,
         dissolve_ms=DEFAULT_DISSOLVE_MS if dissolve_ms is None else dissolve_ms,
+        long_dissolve_ms=(
+            DEFAULT_LONG_DISSOLVE_MS if long_dissolve_ms is None else long_dissolve_ms
+        ),
         fps=DEFAULT_FPS if fps is None else fps,
     )
     fixes += [code for code in timing_fixes if code not in fixes]

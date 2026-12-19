@@ -49,7 +49,7 @@ def build(
     dish: dict[str, tuple[float, float]] | None = None,
     steam: dict[str, tuple[float, float]] | None = None,
 ) -> FfmpegPlan:
-    config = Settings(_env_file=None, render_fps=30, render_region_focus=flag)
+    config = Settings(_env_file=None, render_fps=30, render_region_focus=flag, render_steam=True)
     assets = RenderAssets(
         clips={s: ClipAsset(SOURCE, True) for s in BOUNDS},
         font=FONT,

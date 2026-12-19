@@ -97,7 +97,9 @@ def draft_with(
 
 
 def build(draft: TimelineDraft, quality: RenderQuality = RenderQuality.REVIEW) -> FfmpegPlan:
-    builder = FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    builder = FilterGraphBuilder(
+        Settings(_env_file=None, render_fps=30, render_steam=True), LAYOUTER
+    )
     assets = RenderAssets(clips={s: ClipAsset(SOURCE, True) for s in BOUNDS}, font=FONT)
     return builder.build(draft, assets, quality=quality, ffmpeg="ffmpeg", output=Path("out.mp4"))
 

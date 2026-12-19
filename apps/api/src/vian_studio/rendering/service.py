@@ -764,7 +764,9 @@ class RenderService:
         fails): left out, the steam is placed as before."""
         motions: dict[int, float] = {}
         for index, clip in enumerate(timeline.tracks.video):
-            wants = clip.steam or (self.settings.render_threejs and clip.overlay_3d == "steam3")
+            wants = self.settings.render_steam and (
+                clip.steam or (self.settings.render_threejs and clip.overlay_3d == "steam3")
+            )
             row = rows.get(clip.scene_id)
             if not wants or row is None or row.scene.regions is None:
                 continue

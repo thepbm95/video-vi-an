@@ -50,7 +50,7 @@ def _without_data(prompt: str) -> str:
 def test_the_storyboard_prompt_has_its_own_version_and_the_others_are_unchanged() -> None:
     assert STORYBOARD_PROMPT_VERSION == "storyboard-v3"
     assert "Flow ghi rõ" not in STORYBOARD_RULE and "không ghi số lượt" in STORYBOARD_RULE
-    assert TIMELINE_PROMPT_VERSION == "timeline-v19" and CONCEPT_PROMPT_VERSION == "concept-v8"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v20" and CONCEPT_PROMPT_VERSION == "concept-v8"
 
 
 def test_the_approved_rule_is_in_the_prompt_without_a_heading() -> None:

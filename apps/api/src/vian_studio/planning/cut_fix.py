@@ -58,6 +58,7 @@ from vian_studio.intelligence.cut_profile import CUT_PROFILE_VERSION
 from vian_studio.models import Scene, SourceVideo
 from vian_studio.rendering.edge_black import HARD_MAX_MS, edge_dark_bounds
 from vian_studio.rendering.filtergraph import (
+    DEFAULT_LONG_DISSOLVE_MS,
     SCENE_EDGE_GUARD_MS,
     THREEJS_TRANSITIONS,
     TransitionJoin,
@@ -603,6 +604,7 @@ def _joins(
     footage: Mapping[str, _Footage],
     dissolve_ms: int,
     fps: int,
+    long_dissolve_ms: int,
 ) -> list[TransitionJoin]:
     """How the render joins each clip to the next one: the 3D transitions that do not fit are
     dropped for the clip's own (the loop of `filtergraph.plan_threejs_sites`)."""
@@ -615,7 +617,7 @@ def _joins(
         and clips[index + 1].layout == "single"
     }
     while True:
-        joins = transition_joins(clips, dissolve_ms, footage, fps, wanted or None)
+        joins = transition_joins(clips, dissolve_ms, footage, fps, wanted or None, long_dissolve_ms)
         failed = [i for i in wanted if joins[i].custom is not wanted[i]]
         if not failed:
             return joins
@@ -630,11 +632,16 @@ def _short_of(planned: TransitionJoin, drawn: TransitionJoin) -> bool:
     )
 
 
-def planned_overlaps(clips: Sequence["VideoClip"], dissolve_ms: int, fps: int) -> list[int]:
+def planned_overlaps(
+    clips: Sequence["VideoClip"],
+    dissolve_ms: int,
+    fps: int,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
+) -> list[int]:
     """What each clip's transition would read after its `source_out` (the planned overlap, the
     footage taken as unknown); 0 for a cut and for the last clip."""
     footage = {c.scene_id: _Footage(None) for c in clips}
-    return [join.overlap_ms for join in _joins(clips, footage, dissolve_ms, fps)]
+    return [join.overlap_ms for join in _joins(clips, footage, dissolve_ms, fps, long_dissolve_ms)]
 
 
 def fit_transition_footage(
@@ -643,6 +650,7 @@ def fit_transition_footage(
     dissolve_ms: int,
     fps: int,
     keep: Collection[int] = NO_KEEP,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> list[str]:
     """T5: each transition has the footage it overlaps. Left to right: where the outgoing clip's
     scene has less footage after `source_out` than the planned overlap, its window is slid earlier
@@ -653,7 +661,9 @@ def fit_transition_footage(
     will draw. A join drawn shorter but not as a cut is left to the render (which shortens it). In
     place."""
     fixes: list[str] = []
-    planned = _joins(clips, {c.scene_id: _Footage(None) for c in clips}, dissolve_ms, fps)
+    planned = _joins(
+        clips, {c.scene_id: _Footage(None) for c in clips}, dissolve_ms, fps, long_dissolve_ms
+    )
 
     def drawn_joins() -> list[TransitionJoin]:
         known = {
@@ -662,7 +672,7 @@ def fit_transition_footage(
             else _Footage(None)
             for c in clips
         }
-        return _joins(clips, known, dissolve_ms, fps)
+        return _joins(clips, known, dissolve_ms, fps, long_dissolve_ms)
 
     for index in range(len(clips) - 1):
         clip, scene = clips[index], facts.get(clips[index].scene_id)
@@ -686,7 +696,11 @@ def fit_transition_footage(
             clips[index] = _as_cut(clip)
             fixes.append(f"{NO_FOOTAGE}:{_tag(index)}")
             planned = _joins(
-                clips, {c.scene_id: _Footage(None) for c in clips}, dissolve_ms, fps
+                clips,
+                {c.scene_id: _Footage(None) for c in clips},
+                dissolve_ms,
+                fps,
+                long_dissolve_ms,
             )  # the next join's room counted the 3D lead-in of this one
     return fixes
 
@@ -702,6 +716,7 @@ def fix_cuts(
     keep_transitions: Collection[int] = NO_KEEP,
     snapper: CutSnapper | None = None,
     trim: TrimRules | None = None,
+    long_dissolve_ms: int = DEFAULT_LONG_DISSOLVE_MS,
 ) -> tuple[list["VideoClip"], list[str]]:
     """`clips` with the cut fixes applied (the module's rules, in their order) and the fix codes.
     `keep_transitions`: the clips whose transition a person just chose (the editor): windows are
@@ -709,7 +724,7 @@ def fix_cuts(
     rules for the clips the dark slide may shorten (`slide_out_of_dark`)."""
     fixed = list(clips)
     fixes: list[str] = []
-    overlaps = planned_overlaps(fixed, dissolve_ms, fps)
+    overlaps = planned_overlaps(fixed, dissolve_ms, fps, long_dissolve_ms)
     if snapper is not None:  # before the dark slide: a dark edge wins over a snap
         fixes += snap_cuts(fixed, facts, snapper, overlaps, keep_transitions)
     fixes += slide_out_of_dark(
@@ -724,7 +739,9 @@ def fix_cuts(
         may_dissolve=LUMA_JUMP_MAY_DISSOLVE,
         keep=keep_transitions,
     )
-    fixes += fit_transition_footage(fixed, facts, dissolve_ms, fps, keep_transitions)
+    fixes += fit_transition_footage(
+        fixed, facts, dissolve_ms, fps, keep_transitions, long_dissolve_ms
+    )
     fixes += jump_cut_warnings(fixed, facts)
     if snapper is not None:  # the cut profile is in use: tell what no slide could mend
         fixes += mid_action_warnings(fixed, facts, keep_transitions)

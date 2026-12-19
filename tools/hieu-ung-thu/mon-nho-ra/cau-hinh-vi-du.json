@@ -1,0 +1,75 @@
+{
+ "nguon": "./clip",
+ "font": "./font-chu.ttf",
+ "tmp": "./tmp",
+ "mau": {
+  "nhan": [
+   70,
+   90,
+   120
+  ],
+  "nhan2": [
+   110,
+   120,
+   140
+  ],
+  "kem": [
+   235,
+   225,
+   210
+  ],
+  "toi": [
+   30,
+   30,
+   40
+  ],
+  "cuoi": [
+   20,
+   24,
+   32
+  ]
+ },
+ "doi_tuong": [
+  {
+   "key": "a",
+   "file": "clip-a.mov",
+   "a": 1.8,
+   "b": 5.4,
+   "cut": 4.1,
+   "ten": "Tên đối tượng 1",
+   "xoay": true,
+   "mat_na": {
+    "ten": "doi-tuong-1",
+    "isnet": null,
+    "hoan_thien": "grow"
+   }
+  },
+  {
+   "key": "b",
+   "file": "clip-b.mov",
+   "a": 0.05,
+   "b": 1.95,
+   "cut": 1.3,
+   "ten": "Tên đối tượng 2 dài hơn một chút",
+   "dau_y": 935,
+   "mat_na": {
+    "ten": "doi-tuong-2",
+    "isnet": 0.2,
+    "hoan_thien": null
+   }
+  },
+  {
+   "key": "c",
+   "file": "clip-c.mov",
+   "a": 1.4,
+   "b": 5.1,
+   "cut": 2.2,
+   "ten": "Tên đối tượng 3 dài hơn nữa",
+   "mat_na": {
+    "ten": "doi-tuong-3",
+    "isnet": 0.2,
+    "hoan_thien": null
+   }
+  }
+ ]
+}

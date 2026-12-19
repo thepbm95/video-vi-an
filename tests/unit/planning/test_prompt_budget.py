@@ -243,6 +243,8 @@ def fixed_concept_request() -> ConceptRequest:
 # 38,121 after; compact 38,109); 38,130 is the measured length rounded up, +122 over the old
 # budget. The fixed request has no `nhip` in its scenes: each scene with an action adds
 # ~20-45 characters of data, which this budget does not cover.
+# Long dissolve (timeline-v20): the budget is NOT raised. The dissolve rule (about 1 s,
+# when it fits, at most 2-3) was added and redundant words cut: 38,123 after; compact 38,111.
 TIMELINE_PROMPT_BUDGET = 38_130
 
 

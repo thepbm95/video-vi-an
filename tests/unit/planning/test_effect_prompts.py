@@ -80,7 +80,7 @@ def test_format_rules_and_the_qc_prompt_do_not_change() -> None:
 
 
 def test_the_timeline_prompt_version_was_bumped_for_effects() -> None:
-    assert TIMELINE_PROMPT_VERSION == "timeline-v19"
+    assert TIMELINE_PROMPT_VERSION == "timeline-v20"
 
 
 def test_a_dish_named_in_a_panel_may_cite_that_panel_scene() -> None:
@@ -148,7 +148,6 @@ MOOD_CHOICES = {
         "warm_bloom",
         "light_leak",
         "rack_focus",
-        "steam",
     ],
     "Nhanh, vui, dồn dập": [
         "slide",
@@ -210,7 +209,7 @@ def test_every_value_the_mood_guidance_names_is_a_real_value() -> None:
     from vian_studio.planning.formats import Transition
 
     real = {*TEXT_ANIMATIONS, *MOTIONS, *LOOKS, *LAYOUTS, *get_args(Transition), "focus"}
-    real |= {"steam", "glass_tag"}  # the clip's boolean overlays
+    real |= {"glass_tag"}  # the clip's boolean overlays
     for names in MOOD_CHOICES.values():
         assert set(names) <= real, set(names) - real
     # no underscore-name in the guidance is a typo of a value

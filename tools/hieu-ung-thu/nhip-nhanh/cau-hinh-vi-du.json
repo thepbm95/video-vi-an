@@ -1,0 +1,58 @@
+{
+ "nguon": "./clip",
+ "nhac": "./nhac.mp3",
+ "chu_ky": 0.4179,
+ "pha": 0.375,
+ "fps": 30,
+ "tat_dan": 1.25,
+ "ra": "./ra/nhip-nhanh.mp4",
+ "tmp": "./tmp",
+ "canh": [
+  {
+   "file": "clip-a.mov",
+   "bat_dau": 0.5,
+   "phach": 0.5
+  },
+  {
+   "file": "clip-a.mov",
+   "bat_dau": 2.2,
+   "phach": 0.5
+  },
+  {
+   "file": "clip-b.mov",
+   "bat_dau": 0.9,
+   "phach": 0.5
+  },
+  {
+   "file": "clip-b.mov",
+   "bat_dau": 3.4,
+   "phach": 0.5
+  },
+  {
+   "file": "clip-c.mov",
+   "bat_dau": 0.8,
+   "phach": 0.5
+  },
+  {
+   "file": "clip-c.mov",
+   "bat_dau": 2.2,
+   "phach": 0.5
+  },
+  {
+   "file": "clip-d.mov",
+   "bat_dau": 3.55,
+   "phach": 6,
+   "toc_do": 0.5
+  },
+  {
+   "file": "clip-e.mov",
+   "bat_dau": 5.65,
+   "phach": 2
+  },
+  {
+   "file": "clip-f.mov",
+   "bat_dau": 0.75,
+   "phach": 4
+  }
+ ]
+}

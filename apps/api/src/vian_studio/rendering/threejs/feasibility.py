@@ -44,6 +44,7 @@ LAYOUT = "layout"
 COLOUR = "colour"
 SWIRL_TEXT = "swirl_text"
 NO_ROOM = "no_room"
+STEAM_OFF = "steam_off"
 STEAM_LID = "steam_lid"
 STEAM_CAMERA = "steam_camera"
 STEAM_AFTER_LID = "steam_after_lid"
@@ -73,6 +74,7 @@ RENDERER_SKIPS: tuple[SkipRule, ...] = (
     SkipRule(COLOUR, "transition", "render", "the source is not BT.709 limited (needs ffprobe)"),
     SkipRule(SWIRL_TEXT, "transition", "checked", "swirl into or out of a scene with its own text"),
     SkipRule(NO_ROOM, "transition", "checked", "not enough overlap, lead-in or settle"),
+    SkipRule(STEAM_OFF, "overlay", "checked", "steam is turned off (Settings.render_steam)"),
     SkipRule(STEAM_LID, "overlay", "checked", "steam over a pot nobody gave a lid moment for"),
     SkipRule(STEAM_CAMERA, "overlay", "render", "the shot moves (measured on the footage)"),
     SkipRule(STEAM_AFTER_LID, "overlay", "checked", "too little of the clip after the lid"),
@@ -201,11 +203,14 @@ def steam_skip(
     duration_ms: int,
     needs_lid_time: bool,
     moving: str | None,
+    off: bool = False,
 ) -> tuple[Skip | None, int | None]:
     """The rules steam3 shares with the 2D steam (`_place_steam`): a pot the lid detector could not
     vouch for waits for the moment a person gave (`open_ms`), a moving shot gets none, and what is
     left of the clip after the lid must be enough. Returns the skip, or the earliest ms of the clip
-    the steam may start (None: no lid moment given, no limit)."""
+    the steam may start (None: no lid moment given, no limit). `off`: steam is turned off, none."""
+    if off:
+        return skip(STEAM_OFF, "steam is turned off"), None
     if open_ms is None and needs_lid_time:
         reason = f"{STEAM_NEEDS_LID_TIME}: a pot the lid detector could not vouch for"
         return skip(STEAM_LID, reason), None

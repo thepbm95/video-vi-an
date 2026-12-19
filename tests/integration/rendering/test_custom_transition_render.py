@@ -69,7 +69,9 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
             builder=blend_builder,
         ),
     )
-    settings = Settings(_env_file=None, data_root=tmp_path / "data", render_fps=FPS)  # type: ignore[call-arg]
+    settings = Settings(
+        _env_file=None, data_root=tmp_path / "data", render_fps=FPS, render_long_dissolve_ms=300
+    )  # type: ignore[call-arg]
     if find_font(settings) is None:
         pytest.skip("no system font with Vietnamese support")
     return settings
@@ -133,7 +135,7 @@ def test_two_custom_transitions_keep_every_frame_and_every_planned_start(
     dissolves = with_transitions(draft, {1: "dissolve", 3: "dissolve", 4: "dissolve"})
     reference = tmp_path / "dissolve.mp4"
     render(
-        settings.model_copy(update={"render_dissolve_ms": 500}),
+        settings.model_copy(update={"render_dissolve_ms": 500, "render_long_dissolve_ms": 500}),
         dissolves,
         assets,
         tmp_path / "work_dissolve",

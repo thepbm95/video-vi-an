@@ -404,6 +404,7 @@ def ask_3d_suggestions(  # noqa: PLR0913
             facts,
             fps=settings.render_fps,
             dissolve_ms=settings.render_dissolve_ms,
+            long_dissolve_ms=settings.render_long_dissolve_ms,
             text_windows=windows,
         )
     except ProviderWait as exc:
@@ -477,6 +478,7 @@ def _retimed(
         animated_scenes=animated_scene_ids(session, [c.scene_id for c in clips]),
         end_card=data.get("end_card") is True,
         dissolve_ms=settings.render_dissolve_ms,
+        long_dissolve_ms=settings.render_long_dissolve_ms,
         fps=settings.render_fps,
     )
     if fitted == texts:
@@ -735,6 +737,7 @@ def _recheck(
         _facts(session, settings, clips),
         fps=settings.render_fps,
         dissolve_ms=settings.render_dissolve_ms,
+        long_dissolve_ms=settings.render_long_dissolve_ms,
         text_windows=_text_windows(settings, source),
     )
     if why is not None:

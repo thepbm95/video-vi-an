@@ -134,6 +134,15 @@ class Settings(BaseSettings):
     render_expensive_looks: int = Field(default=1, ge=0, le=6)
     render_timeout_s: float = 900.0
     render_dissolve_ms: int = 300
+    # Steam / hot vapour (2D `steam`, 3D `steam3`): OFF (it always looked fake). The
+    # drawing code stays; with this off a draft that still has steam renders
+    # without it (a `steam_skipped` warning), and no format or suggestion offers it.
+    render_steam: bool = False
+    # The `dissolve` transition alone is drawn longer (about 1 s looks right): at most
+    # this many ms, at most a third of the shorter of the two clips, never under render_dissolve_ms
+    # (a clip too short for that gets the ordinary overlap). Every other xfade keeps
+    # render_dissolve_ms; 300 here gives the dissolve its old length.
+    render_long_dissolve_ms: int = Field(default=1000, ge=0, le=3000)
     # Owner audio policy (rendering/audio_policy.py): "mute" drops the source clips' audio entirely;
     # render_music_asset_id is the approved music bed used when a plan names none;
     # render_allow_silent explicitly permits an export without any sound.

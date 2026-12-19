@@ -45,7 +45,9 @@ def draft_with(**clip_fields: Any) -> TimelineDraft:
 
 
 def build(draft: TimelineDraft, lid_scenes: frozenset[str] = frozenset()) -> FfmpegPlan:
-    builder = FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    builder = FilterGraphBuilder(
+        Settings(_env_file=None, render_fps=30, render_steam=True), LAYOUTER
+    )
     assets = RenderAssets(
         clips={s: ClipAsset(SOURCE, True) for s in BOUNDS},
         font=FONT,

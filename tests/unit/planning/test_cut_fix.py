@@ -3,6 +3,7 @@ what the library knows of their scenes (planning/cut_fix.py), checked against th
 read of the same windows (`_read_window`, `effective_overlaps`)."""
 
 import uuid
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,13 @@ from vian_studio.rendering.filtergraph import (
 
 DISSOLVE = 300
 FPS = 30
+# These tests pin the mechanics of a 300 ms overlap (what a dissolve was): the long dissolve has
+# its own tests (tests/unit/rendering/test_long_dissolve.py).
+fix_cuts = partial(fix_cuts, long_dissolve_ms=DISSOLVE)
+fit_transition_footage = partial(fit_transition_footage, long_dissolve_ms=DISSOLVE)
+effective_overlaps = partial(effective_overlaps, long_dissolve_ms=DISSOLVE)
+clip_overlaps = partial(clip_overlaps, long_dissolve_ms=DISSOLVE)
+transition_joins = partial(transition_joins, long_dissolve_ms=DISSOLVE)
 FORMAT_TRANSITIONS = ("cut", "dissolve", "fade_black")
 FILE = 30_000
 
@@ -1181,7 +1189,7 @@ def test_a_clip_ending_inside_the_guard_of_a_neighbouring_shot_is_slid_back() ->
 def test_the_transition_overlap_read_after_the_end_counts_for_the_guard() -> None:
     facts = {"a": scene(4_000, 12_000), "b": scene(source="other")}
     clips = [clip("a", 9_000, 11_950, "dissolve"), clip("b", 5_000, 7_000)]
-    overlaps = cut_fix.planned_overlaps(clips, DISSOLVE, FPS)
+    overlaps = cut_fix.planned_overlaps(clips, DISSOLVE, FPS, DISSOLVE)
     assert overlaps[0] == 300
     assert cut_fix.guard_cuts(clips, facts, overlaps) == ["cut_end_guarded:clip_0"]
     assert windows(clips)[0] == (8_650, 11_600)  # 11 600 + 300 = the guard 11 900

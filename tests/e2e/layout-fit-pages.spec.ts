@@ -231,7 +231,8 @@ test("Dựng & duyệt báo lỗi khi dựng: khung giữa báo lỗi, thanh đ�
   await noProblems(page);
 });
 
-test("Khói nóng: trước và sau khi đặt mốc vung mở", async ({ page }) => {
+// Khói nóng đã bị bỏ: cờ NEXT_PUBLIC_STEAM_LID tắt, phần này không hiện nữa.
+test.skip("Khói nóng: trước và sau khi đặt mốc vung mở", async ({ page }) => {
   await mockPages(page, "awaiting_human_review", { steam: true });
   await openEditor(page, "canh", "Đầy đủ");
   const section = page.getByRole("region", { name: "Khói nóng của cảnh này" });

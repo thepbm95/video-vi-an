@@ -84,7 +84,9 @@ def draft_with(
 
 
 def build(draft: TimelineDraft, quality: RenderQuality = RenderQuality.REVIEW) -> FfmpegPlan:
-    builder = FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    builder = FilterGraphBuilder(
+        Settings(_env_file=None, render_fps=30, render_steam=True), LAYOUTER
+    )
     assets = RenderAssets(clips={s: ClipAsset(SOURCE, True) for s in BOUNDS}, font=FONT)
     return builder.build(draft, assets, quality=quality, ffmpeg="ffmpeg", output=Path("out.mp4"))
 
@@ -352,7 +354,9 @@ def test_a_sticker_keeps_clear_of_a_tag() -> None:
     from vian_studio.rendering.sticker import corner_rects
 
     draft = draft_with(sticker="yum")
-    builder = FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    builder = FilterGraphBuilder(
+        Settings(_env_file=None, render_fps=30, render_steam=True), LAYOUTER
+    )
     assets = RenderAssets(clips={s: ClipAsset(SOURCE, True) for s in BOUNDS}, font=FONT)
     rects = corner_rects()
     body = sum(c.duration_ms for c in draft.timeline.tracks.video)

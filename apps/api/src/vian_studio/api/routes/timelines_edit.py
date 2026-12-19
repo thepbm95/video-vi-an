@@ -516,6 +516,7 @@ def apply_edit(
             lid_scenes,
             animated,
             dissolve_ms=settings.render_dissolve_ms,
+            long_dissolve_ms=settings.render_long_dissolve_ms,
             fps=settings.render_fps,
             scene_facts={sid: scene_cut_facts(row.scene, row.source) for sid, row in rows.items()},
             chosen_scenes=_chosen_transition_any(state),
@@ -761,6 +762,7 @@ def _normalise(
     fps: int | None = None,
     scene_facts: Mapping[str, SceneCutFacts] | None = None,
     chosen_scenes: set[str] | None = None,
+    long_dissolve_ms: int | None = None,
 ) -> tuple[Any, list[str]]:
     """The house rules after an edit: the server is where the editing limits live. `keep_scenes`:
     scenes whose strong transition the person chose now (kept; another strong one is lowered).
@@ -785,6 +787,7 @@ def _normalise(
         lid_scenes=lid_scenes,
         animated_scenes=animated_scenes,
         dissolve_ms=dissolve_ms,
+        long_dissolve_ms=long_dissolve_ms,
         fps=fps,
         scene_facts=scene_facts,
         keep_transitions=frozenset(

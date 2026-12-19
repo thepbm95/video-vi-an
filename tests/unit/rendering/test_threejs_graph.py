@@ -46,7 +46,7 @@ LAYER = Path("C:/work dir/3d/layer.mp4")
 
 
 def builder(**overrides: object) -> FilterGraphBuilder:
-    settings = Settings(_env_file=None, render_fps=FPS)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, render_fps=FPS, render_steam=True)  # type: ignore[call-arg]
     return FilterGraphBuilder(settings.model_copy(update=overrides), TextLayouter(ApproxMeasure()))
 
 
@@ -212,6 +212,20 @@ def test_sparks_need_fire_and_steam_needs_a_place_and_the_lid_off() -> None:
     none, why = on.threejs_sites(marked, assets, FPS)
     assert none == [] and len(why) == 3
     assert "no fire was found" in why[1] and "steam_ok" in why[0]
+
+
+def test_steam3_of_an_old_draft_is_left_out_while_steam_is_off() -> None:
+    """Steam is off by default: a stored steam3 is not drawn, with a warning."""
+    draft, assets = draft_and_assets()
+    marked = with_3d(draft, overlay_3d={"5": "steam3"})
+    cue = SceneCues(steam_at=(0.5, 0.6))
+    with_cue = RenderAssets(**{**assets.__dict__, "scene_cues": {"scene-6": cue}})
+    sites, warnings = builder(render_threejs=True).threejs_sites(marked, with_cue, FPS)
+    assert [s.effect for s in sites] == ["steam3"] and warnings == []  # render_steam=True here
+    off = builder(render_threejs=True, render_steam=False)
+    sites, warnings = off.threejs_sites(marked, with_cue, FPS)
+    assert sites == []
+    assert len(warnings) == 1 and "steam3" in warnings[0] and "steam is turned off" in warnings[0]
 
 
 def test_steam3_follows_the_same_lid_rule_as_the_2d_steam() -> None:

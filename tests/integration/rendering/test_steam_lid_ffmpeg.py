@@ -27,7 +27,9 @@ OPEN_FRAME = START + OPEN_MS * FPS // 1000
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    settings = Settings(_env_file=None, data_root=tmp_path / "data", render_fps=FPS)
+    settings = Settings(
+        _env_file=None, data_root=tmp_path / "data", render_fps=FPS, render_steam=True
+    )
     if find_font(settings) is None:
         pytest.skip("no system font with Vietnamese support")
     return settings

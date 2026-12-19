@@ -568,14 +568,23 @@ class TimelineValidator:
         # with text looks on, a look is judged by its picture's box, as the renderer does
         looks = self.settings.render_text_looks
         dissolve = self.settings.render_dissolve_ms
-        labels = place_panel_labels(draft.timeline, self.layouter, dissolve, looks=looks)
+        long = self.settings.render_long_dissolve_ms
+        labels = place_panel_labels(
+            draft.timeline, self.layouter, dissolve, looks=looks, long_dissolve_ms=long
+        )
         for label in labels:
             if label.layout is None:
                 found.warn("panel_label_dropped", label.warning, label.path)
-        for pip in place_pips(draft.timeline, self.layouter, dissolve, looks=looks):
+        pips = place_pips(
+            draft.timeline, self.layouter, dissolve, looks=looks, long_dissolve_ms=long
+        )
+        for pip in pips:
             if pip.over_text:
                 found.warn("pip_over_text", pip.warning, f"tracks.video[{pip.clip}]")
-        for polaroid in place_polaroids(draft.timeline, self.layouter, dissolve, looks=looks):
+        cards = place_polaroids(
+            draft.timeline, self.layouter, dissolve, looks=looks, long_dissolve_ms=long
+        )
+        for polaroid in cards:
             if polaroid.over_text:
                 found.warn("polaroid_over_text", polaroid.warning, f"tracks.video[{polaroid.clip}]")
 

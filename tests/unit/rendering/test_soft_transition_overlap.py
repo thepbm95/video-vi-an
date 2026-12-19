@@ -59,13 +59,18 @@ SPLIT_FULL_FOOTAGE_SHA256 = "29c5f6c2e567863b74c15f95efb338f226f0a44b68974a84da4
 
 @pytest.fixture
 def builder() -> FilterGraphBuilder:
-    return FilterGraphBuilder(Settings(_env_file=None, render_fps=30), LAYOUTER)
+    return FilterGraphBuilder(
+        Settings(_env_file=None, render_fps=30, render_long_dissolve_ms=300), LAYOUTER
+    )
 
 
 @pytest.fixture
 def muting() -> FilterGraphBuilder:
     return FilterGraphBuilder(
-        Settings(_env_file=None, render_fps=30, render_source_audio="mute"), LAYOUTER
+        Settings(
+            _env_file=None, render_fps=30, render_source_audio="mute", render_long_dissolve_ms=300
+        ),
+        LAYOUTER,
     )
 
 

@@ -57,7 +57,8 @@ DISSOLVE_SHA256 = "a9ad128641e07a655af18d7f77a7b5fa15f77fd076ac998121933deb1bbd3
 @pytest.fixture
 def builder() -> FilterGraphBuilder:
     return FilterGraphBuilder(
-        Settings(_env_file=None, render_fps=30), TextLayouter(ApproxMeasure())
+        Settings(_env_file=None, render_fps=30, render_long_dissolve_ms=300),
+        TextLayouter(ApproxMeasure()),
     )
 
 
